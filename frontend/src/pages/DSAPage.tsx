@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, type DSAProgress, type JobApplicationDSASummary, type JobDSAPlanDetails } from '../api/client';
 
 export default function DSAPage() {
@@ -15,19 +15,17 @@ export default function DSAPage() {
     api.getDsa().then(setDsaData).catch(() => setDsaData(null));
   };
 
-  const fetchJobApplications = () => {
+  const fetchJobApplications = useCallback(() => {
     api.getDsaJobApplications().then((apps) => {
       setJobApplications(apps);
-      if (apps.length > 0 && selectedAppId === null) {
-        setSelectedAppId(apps[0].application_id);
-      }
+      setSelectedAppId((current) => current ?? apps[0]?.application_id ?? null);
     }).catch(() => setJobApplications([]));
-  };
+  }, []);
 
   useEffect(() => {
     fetchDsaData();
     fetchJobApplications();
-  }, []);
+  }, [fetchJobApplications]);
 
   useEffect(() => {
     if (selectedAppId !== null) {
@@ -40,6 +38,7 @@ export default function DSAPage() {
     setSyncNotice(null);
     try {
       const res = await api.syncLeetCode();
+      if (res.status === 'skipped') { setSyncNotice(res.reason ?? 'LeetCode sync is not available.'); return; }
       setSyncNotice(`Synced @${res.username}! ${res.newly_solved_count} new accepted submission(s) recorded.`);
       fetchDsaData();
       fetchJobApplications();
@@ -52,8 +51,6 @@ export default function DSAPage() {
       setSyncing(false);
     }
   };
-
-  const selectedJobSummary = jobApplications.find((app) => app.application_id === selectedAppId);
 
   return (
     <section>
@@ -84,7 +81,7 @@ export default function DSAPage() {
       )}
 
       {/* Primary Section Switcher */}
-      <div style={{ display: 'flex', gap: '8px', margin: '20px 0 24px', borderBottom: '1px solid #2a3540', paddingBottom: '12px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', margin: '20px 0 24px', borderBottom: '1px solid #2a3540', paddingBottom: '12px' }}>
         <button
           className={activeTab === 'leetcode' ? 'primary-button' : 'secondary-button'}
           onClick={() => setActiveTab('leetcode')}

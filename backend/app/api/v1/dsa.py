@@ -1,11 +1,12 @@
-from datetime import date
 from fastapi import File, UploadFile, HTTPException
 from typing import Any
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.api.v1.dependencies import get_current_user_id
 from app.db.database import get_db
+from app.db.serialization import row_to_dict
 from app.models.dsa_problem import DSAProblem
 from app.schemas.dsa import DSAImport, DSAProblemCreate, DSAProblemResponse
 from app.services.dsa_service import DSAService
@@ -52,8 +53,11 @@ def import_problems(payload: DSAImport, user_id: int = Depends(get_current_user_
 async def import_csv(file: UploadFile = File(...), user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)) -> dict:
     if not (file.filename or "").lower().endswith(".csv"):
         raise HTTPException(status_code=415, detail="A CSV file is required")
+    raw = await file.read(get_settings().max_upload_bytes + 1)
+    if len(raw) > get_settings().max_upload_bytes:
+        raise HTTPException(status_code=413, detail="The file is too large")
     try:
-        count = DSAService.import_csv(db, user_id, (await file.read()).decode("utf-8", errors="replace"))
+        count = DSAService.import_csv(db, user_id, raw.decode("utf-8", errors="replace"))
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"imported": count}
@@ -64,8 +68,8 @@ def set_revision(problem_id: int, needs_revision: bool, user_id: int = Depends(g
     item = db.query(DSAProblem).filter(DSAProblem.id == problem_id, DSAProblem.user_id == user_id).first()
     if item is None:
         raise HTTPException(status_code=404, detail="Problem not found")
-    item.needs_revision = needs_revision; db.commit(); DSAService.sync_progress(db, user_id)
-    return item
+    item.needs_revision = needs_revision; db.commit(); DSAService.sync_progress(db, user_id); db.refresh(item)
+    return row_to_dict(item)
 
 
 @router.get("/recommendations")
@@ -142,4 +146,4 @@ def list_dsa_role_requirements() -> dict[str, Any]:
 def get_role_technical_readiness(role_name: str, user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)) -> dict[str, Any]:
     """Computes technical readiness score against a specific role tab using verified LeetCode progress."""
     from app.services.dsa_role_requirements import compute_role_readiness
-    return compute_role_readiness(db, user_id, role_name)
+    return compute_role_readiness(db, user_id, role_name)

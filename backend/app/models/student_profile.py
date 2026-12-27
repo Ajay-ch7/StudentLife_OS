@@ -11,6 +11,8 @@ class User(BaseEntity):
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     telegram_name: Mapped[str | None] = mapped_column(String(255), unique=True, nullable=True, index=True)
+    telegram_chat_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    telegram_link_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     profile: Mapped["StudentProfile"] = relationship(back_populates="user")
 

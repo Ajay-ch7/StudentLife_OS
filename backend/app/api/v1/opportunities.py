@@ -5,11 +5,14 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_current_user_id
 from app.db.database import get_db
+from app.db.serialization import row_to_dict
 from app.models.application import Application
 from app.models.opportunity import Opportunity
 from app.models.student_profile import StudentProfile
 from app.schemas.opportunities import ApplicationCreate, ApplicationResponse, OpportunityCreate, OpportunityResponse
+from app.schemas.job_schemas import JobProcessInput, RegenerateSOPInput, UpdateSOPInput
 from app.services.approval_service import ApprovalService
+from app.services.dsa_service import DSAService
 
 router = APIRouter(tags=["opportunities"])
 
@@ -57,7 +60,7 @@ def update_application_status(application_id: int, status: str, user_id: int = D
     if item is None:
         raise HTTPException(status_code=404, detail="Application not found")
     item.status = status; db.commit(); db.refresh(item)
-    return item
+    return row_to_dict(item)
 
 
 @router.post("/applications")
@@ -66,7 +69,8 @@ def create_application(payload: ApplicationCreate, user_id: int = Depends(get_cu
     if item is None: raise HTTPException(status_code=404, detail="Opportunity not found")
     application = Application(user_id=user_id, **payload.model_dump())
     db.add(application); db.commit(); db.refresh(application)
-    return application
+    DSAService.ensure_job_applications_and_plans(db, user_id)
+    return row_to_dict(application)
 
 
 @router.post("/applications/{application_id}/submit")
@@ -89,7 +93,7 @@ def submit_application(application_id: int, user_id: int = Depends(get_current_u
 
 @router.post("/jobs/pipeline/process")
 async def process_job_pipeline(
-    payload: dict[str, Any],
+    payload: JobProcessInput,
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -98,19 +102,9 @@ async def process_job_pipeline(
     Parses JD -> Matches DSA role tab -> Computes readiness -> Branches on threshold ->
     Generates tailored SOP draft -> Logs to activity_log -> Saves in active_job_pipeline.
     """
-    from app.schemas.job_schemas import JobProcessInput
     from app.services.job_agent_service import job_agent_service
 
-    job_input = JobProcessInput(
-        job_text=payload.get("job_text", ""),
-        company=payload.get("company"),
-        title=payload.get("title"),
-        tone_preference=payload.get("tone_preference", "formal"),
-        specific_points=payload.get("specific_points"),
-        source=payload.get("source", "manual"),
-        url=payload.get("url"),
-    )
-    item = await job_agent_service.process_job_posting(db, user_id, job_input)
+    item = await job_agent_service.process_job_posting(db, user_id, payload)
 
     return _format_job_response(item)
 
@@ -145,39 +139,34 @@ def get_job_pipeline_item(
 @router.put("/jobs/pipeline/{job_id}/sop")
 def update_sop_draft(
     job_id: int,
-    payload: dict[str, Any],
+    payload: UpdateSOPInput,
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Student review and edit of the Statement of Purpose draft."""
-    from app.schemas.job_schemas import UpdateSOPInput
     from app.services.job_agent_service import job_agent_service
 
-    sop_input = UpdateSOPInput(
-        sop_draft=payload.get("sop_draft", ""),
-        sop_status=payload.get("sop_status", "reviewed"),
-    )
-    item = job_agent_service.update_sop_draft(db, user_id, job_id, sop_input)
+    try:
+        item = job_agent_service.update_sop_draft(db, user_id, job_id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Job pipeline item not found") from exc
     return _format_job_response(item)
 
 
 @router.post("/jobs/pipeline/{job_id}/regenerate-sop")
 async def regenerate_sop_draft(
     job_id: int,
-    payload: dict[str, Any] | None = None,
+    payload: RegenerateSOPInput,
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Regenerate SOP draft with updated tone or student custom notes."""
-    from app.schemas.job_schemas import RegenerateSOPInput
     from app.services.job_agent_service import job_agent_service
 
-    payload = payload or {}
-    regen_input = RegenerateSOPInput(
-        tone_preference=payload.get("tone_preference"),
-        specific_points=payload.get("specific_points"),
-    )
-    item = await job_agent_service.regenerate_sop(db, user_id, job_id, regen_input)
+    try:
+        item = await job_agent_service.regenerate_sop(db, user_id, job_id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail="Job pipeline item not found") from exc
     return _format_job_response(item)
 
 

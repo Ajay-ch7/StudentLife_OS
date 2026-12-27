@@ -6,7 +6,7 @@ from app.schemas.gemini_schemas import ExtractedDeadlineItem, ExtractedTaskItem
 
 
 class NormalizedEmail(BaseModel):
-    """Normalized email data structure passed into OpenClaw reasoning layer."""
+    """Normalized email data structure passed into StudentLife reasoning layer."""
     message_id: str = Field(..., description="Unique message ID / Gmail ID")
     thread_id: str | None = Field(None, description="Thread identifier")
     sender: str = Field(..., description="Display name or raw sender string")
@@ -45,7 +45,7 @@ class EmailDraftItem(BaseModel):
 
 
 class EmailReasoningDecision(BaseModel):
-    """Structured decision output from LLM/Featherless AI reasoning."""
+    """Structured decision output from AI reasoning."""
     priority: Literal["low", "medium", "high", "urgent"] = Field(
         "medium", description="Priority level of the email and required actions"
     )

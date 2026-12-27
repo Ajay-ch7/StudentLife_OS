@@ -1,18 +1,19 @@
 from typing import Any
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_current_user_id
 from app.db.database import get_db
 from app.services.inbox_service import InboxService
+from app.services.task_alerts import alert_new_tasks
 
 router = APIRouter(prefix="/inbox", tags=["inbox"])
 inbox_service = InboxService()
 
 
 class InboxProcessRequest(BaseModel):
-    content: str = Field(..., min_length=5, description="Raw text of email, document snippet, or chat message")
+    content: str = Field(..., min_length=5, max_length=20_000, description="Raw text of email, document snippet, or chat message")
     source_type: str = Field("email", description="Source category (e.g. email, syllabus, announcement, chat)")
     metadata: dict[str, Any] | None = None
 
@@ -31,6 +32,7 @@ class InboxProcessResponse(BaseModel):
 @router.post("/process", response_model=InboxProcessResponse, status_code=status.HTTP_200_OK)
 async def process_inbox_content(
     payload: InboxProcessRequest,
+    tasks: BackgroundTasks,
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> InboxProcessResponse:
@@ -43,6 +45,8 @@ async def process_inbox_content(
         source_metadata=payload.metadata,
         dry_run=False,
     )
+    if result["tasks_created"]:
+        tasks.add_task(alert_new_tasks, user_id, result)
     return InboxProcessResponse(**result)
 
 
@@ -85,4 +89,3 @@ def list_saved_emails(
     """Retrieve all synchronized Gmail emails saved in the SQLite database."""
     from app.models.email_message import EmailMessage
     return db.query(EmailMessage).filter(EmailMessage.user_id == user_id).order_by(EmailMessage.id.desc()).all()
-

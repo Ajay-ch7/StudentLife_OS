@@ -22,7 +22,7 @@ class SOPGenerateResult(BaseModel):
 
 
 class JobProcessInput(BaseModel):
-    job_text: str = Field(..., min_length=10, description="Raw job description or announcement text")
+    job_text: str = Field(..., min_length=10, max_length=20_000, description="Raw job description or announcement text")
     company: str | None = Field(default=None, description="Optional company name override")
     title: str | None = Field(default=None, description="Optional job title override")
     tone_preference: str = Field(default="formal", description="Style preference: 'formal' or 'conversational'")

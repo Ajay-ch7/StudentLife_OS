@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from sqlalchemy.orm import Session
 
-from app.integrations.google_auth import get_calendar_service, is_google_authenticated
+from app.integrations.google_auth import get_calendar_service
 from app.models.calendar_event import CalendarEvent
 
 logger = logging.getLogger(__name__)

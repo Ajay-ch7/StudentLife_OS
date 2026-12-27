@@ -3,17 +3,18 @@ import logging
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
+from app.services.telegram_link import chat_id_for
+from app.services.student_time import student_timezone
 from app.core.config import get_settings
 from app.db.database import SessionLocal
 from app.integrations.gmail_adapter import GmailAdapter
 from app.integrations.google_calendar_adapter import GoogleCalendarAdapter
 from app.models.calendar_event import CalendarEvent
 from app.models.email_message import EmailMessage
-from app.models.opportunity import Opportunity
 from app.models.student_profile import User
 from app.services.scheduling_service import conflict_reasons
 from app.services.telegram_bot_listener import TelegramBotListener
-from openclaw.workflows.email_to_action_workflow import EmailToActionWorkflow
+from agents.workflows.email_to_action_workflow import EmailToActionWorkflow
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,7 @@ logger = logging.getLogger(__name__)
 class RealtimeSyncService:
     """
     Continuous autonomous background synchronization engine for Gmail and Google Calendar.
-    Runs periodically to ensure newly received emails automatically trigger OpenClaw's
+    Runs periodically to ensure newly received emails automatically triggers StudentLife's
     Email-to-Action workflow with LLM reasoning, smart updates, proactive Telegram alerts,
     and automated calendar event tracking & day-before reminders.
     """
@@ -84,7 +85,7 @@ class RealtimeSyncService:
             if not existing or existing.processing_status not in ("processed", "processing", "pending_approval", "failed"):
                 new_count += 1
                 logger.info(
-                    "Autonomous Trigger: New email detected '%s' (ID: %s). Initiating OpenClaw workflow.",
+                    "Autonomous Trigger: New email detected '%s' (ID: %s). Initiating StudentLife workflow.",
                     msg.get("subject"),
                     gmail_id,
                 )
@@ -109,7 +110,7 @@ class RealtimeSyncService:
 
         res = self.calendar_adapter.sync_to_local_db(db, user_id=user_id, days_ahead=14)
         synced = res.get("synced_count", 0)
-        target_chat_id = self.settings.telegram_chat_id
+        target_chat_id = chat_id_for(db, user_id, self.settings)
 
         # Query any upcoming event whose creation has not been alerted yet
         now_utc = datetime.now(timezone.utc)
@@ -130,8 +131,8 @@ class RealtimeSyncService:
             for event in unnotified_events:
 
                 # Format time and details
-                start_dt = event.starts_at
-                end_dt = event.ends_at
+                start_dt = event.starts_at.astimezone(student_timezone(db, event.user_id))
+                end_dt = event.ends_at.astimezone(student_timezone(db, event.user_id))
                 time_str = f"{start_dt.strftime('%a, %b %d • %I:%M %p')} - {end_dt.strftime('%I:%M %p')}"
                 loc_str = f"\n📍 Location: {event.location}" if event.location else ""
 
@@ -179,7 +180,7 @@ class RealtimeSyncService:
         Check for upcoming events occurring tomorrow (the day before the event date)
         and proactively dispatch a Telegram reminder.
         """
-        target_chat_id = self.settings.telegram_chat_id
+        target_chat_id = chat_id_for(db, user_id, self.settings)
         if not target_chat_id:
             return 0
 

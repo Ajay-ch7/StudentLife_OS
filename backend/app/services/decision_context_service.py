@@ -6,8 +6,6 @@ from sqlalchemy.orm import Session
 from app.models.email_message import EmailMessage
 from app.models.agent_action import AgentAction
 from app.models.activity_log import ActivityLog
-from app.models.task import Task
-from app.models.calendar_event import CalendarEvent
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +14,7 @@ class DecisionContextService:
     """
     Locates and aggregates relevant context for an autonomous model decision
     from SQLite (EmailMessage, AgentAction, ActivityLog, Task, CalendarEvent).
-    Provides grounded truth for Featherless AI explanation generation.
+    Provides grounded truth for AI explanation generation.
     """
 
     @staticmethod
@@ -140,7 +138,7 @@ class DecisionContextService:
             "decision_type": "agent_action",
             "decision_summary": f"Executed tool '{action.tool_name}'",
             "action_taken": f"Action status: '{action.status}' for tool {action.tool_name}",
-            "brief_reason": f"Tool execution triggered by autonomous workflow or user prompt.",
+            "brief_reason": "Tool execution triggered by autonomous workflow or user prompt.",
             "source_info": {
                 "tool_name": action.tool_name,
                 "status": action.status,

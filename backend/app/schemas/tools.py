@@ -24,7 +24,6 @@ class ToolRunRequest(BaseModel):
     tool_name: str = Field(..., description="Name of the registered tool to invoke")
     parameters: dict[str, Any] = Field(default_factory=dict, description="Arguments for the tool")
     workflow_id: str | None = Field(None, description="Optional workflow or trace identifier")
-    approved: bool = Field(False, description="Explicit approval flag if required")
 
 
 class ToolRunResponse(BaseModel):
@@ -139,7 +138,6 @@ class SearchKnowledgeInput(BaseModel):
 
 class SendTelegramMessageToolInput(BaseModel):
     text: str = Field(..., min_length=1)
-    chat_id: str | None = None
 
 
 class CreateApprovalRequestToolInput(BaseModel):
@@ -184,5 +182,3 @@ class ScanGmailInboxInput(BaseModel):
 
 class SyncLeetCodeProgressInput(BaseModel):
     username: str | None = Field(None, description="Optional LeetCode username to sync")
-
-

@@ -1,5 +1,5 @@
 from typing import Any
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,6 @@ briefing_service = BriefingService()
 
 class MorningBriefingRequest(BaseModel):
     send_notification: bool = Field(False, description="Whether to dispatch via Telegram/mock channel")
-    chat_id: str | None = Field(None, description="Optional custom Telegram chat ID")
 
 
 class MorningBriefingResponse(BaseModel):
@@ -40,14 +39,13 @@ async def generate_morning_briefing(
         db=db,
         user_id=user_id,
         send_notification=payload.send_notification,
-        chat_id=payload.chat_id,
     )
     return MorningBriefingResponse(**result)
 
 
 @router.get("/notifications", response_model=list[dict[str, Any]])
 def get_notifications(
-    limit: int = 20,
+    limit: int = Query(default=20, ge=1, le=100),
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:

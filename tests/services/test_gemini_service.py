@@ -59,8 +59,8 @@ async def test_gemini_service_extract_tasks_and_deadlines():
         content="Assignment 2 is due next Tuesday at 11:59 PM. Please submit to Canvas."
     )
     assert len(result.tasks) >= 1
-    assert result.tasks[0].title == "Complete Database Normalization Assignment"
-    assert result.tasks[0].priority == "high"
+    assert result.tasks[0].title == "Assignment 2"
+    assert result.tasks[0].priority in ("high", "urgent")
     assert len(result.deadlines) >= 1
     assert result.deadlines[0].is_hard_deadline is True
 

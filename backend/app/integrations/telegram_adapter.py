@@ -1,9 +1,17 @@
+import re
 from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
 from app.core.config import Settings
+
+
+def plain_text(text: str) -> str:
+    """Messages are sent without a parse mode, so drop *bold* and `code` marks; keep Telegram's length limit."""
+    text = re.sub(r"\*([^*\n]+)\*", r"\1", text)
+    text = re.sub(r"`([^`\n]+)`", r"\1", text)
+    return text if len(text) <= 4096 else text[:4093] + "..."
 
 
 @dataclass(frozen=True)
@@ -42,7 +50,7 @@ class TelegramAdapter:
         endpoint = (
             f"https://api.telegram.org/bot{self.settings.telegram_bot_token}/sendMessage"
         )
-        payload: dict[str, Any] = {"chat_id": resolved_chat_id, "text": text}
+        payload: dict[str, Any] = {"chat_id": resolved_chat_id, "text": text if parse_mode else plain_text(text)}
         if parse_mode:
             payload["parse_mode"] = parse_mode
 
