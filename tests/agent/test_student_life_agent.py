@@ -8,8 +8,7 @@ from app.models.approval_request import ApprovalRequest
 from app.models.calendar_event import CalendarEvent
 from app.models.student_profile import StudentProfile, User
 from app.models.task import Task
-from openclaw.agent.student_life_agent import StudentLifeAgent
-from openclaw.config import OpenClawConfig
+from agents.agent.student_life_agent import StudentLifeAgent
 
 
 @pytest.fixture

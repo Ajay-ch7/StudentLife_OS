@@ -1,13 +1,16 @@
 import asyncio
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
-from app.api.v1 import academic, agent, approvals, briefing, calendar, dsa, inbox, opportunities, orchestrator, profile, resources, tasks, tools
-from app.core.config import ensure_data_directories, get_settings
+from app.api.v1 import academic, agent, approvals, briefing, calendar, dsa, inbox, opportunities, orchestrator, profile, resources, tasks, telegram, tools
+from app.core.config import FRONTEND_DIST, ensure_data_directories, get_settings
 from app.core.exceptions import unhandled_exception_handler
 from app.core.logging import configure_logging
+from app.core.rate_limit import limit_ai_usage
 from app.db.database import init_db
+from app.integrations.gemini_client import GeminiClient
 from app.services.leetcode_watcher_service import leetcode_watcher_service
 from app.services.realtime_sync_service import realtime_sync_service
 from app.services.telegram_bot_listener import telegram_bot_listener
@@ -23,14 +26,15 @@ async def lifespan(app: FastAPI):
     polling_task = None
     sync_task = None
     leetcode_task = None
-    if settings.telegram_polling_enabled and not settings.telegram_mock_mode and settings.telegram_bot_token:
+    if telegram_bot_listener.is_configured and settings.public_url.startswith("https://"):
+        await telegram_bot_listener.register_webhook()
+    elif telegram_bot_listener.is_configured and settings.telegram_polling_enabled:
         polling_task = asyncio.create_task(telegram_bot_listener.start_polling())
     
-    # Start continuous background Gmail & Calendar real-time sync
-    sync_task = asyncio.create_task(realtime_sync_service.start_periodic_sync())
-
-    # Start autonomous LeetCode polling watcher
-    leetcode_task = asyncio.create_task(leetcode_watcher_service.start_periodic_sync())
+    # The public demo has no personal accounts to poll.
+    if not settings.demo_mode:
+        sync_task = asyncio.create_task(realtime_sync_service.start_periodic_sync())
+        leetcode_task = asyncio.create_task(leetcode_watcher_service.start_periodic_sync())
 
     yield
 
@@ -64,8 +68,7 @@ app.add_exception_handler(Exception, unhandled_exception_handler)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_credentials=True,
+    allow_origins=[origin.strip() for origin in get_settings().cors_origins.split(",") if origin.strip()],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -73,16 +76,17 @@ app.add_middleware(
 app.include_router(profile.router, prefix="/api/v1")
 app.include_router(tasks.router, prefix="/api/v1")
 app.include_router(calendar.router, prefix="/api/v1")
-app.include_router(inbox.router, prefix="/api/v1")
-app.include_router(briefing.router, prefix="/api/v1")
-app.include_router(tools.router, prefix="/api/v1")
-app.include_router(agent.router, prefix="/api/v1")
+app.include_router(inbox.router, prefix="/api/v1", dependencies=[Depends(limit_ai_usage)])
+app.include_router(briefing.router, prefix="/api/v1", dependencies=[Depends(limit_ai_usage)])
+app.include_router(tools.router, prefix="/api/v1", dependencies=[Depends(limit_ai_usage)])
+app.include_router(agent.router, prefix="/api/v1", dependencies=[Depends(limit_ai_usage)])
 app.include_router(approvals.router, prefix="/api/v1")
 app.include_router(academic.router, prefix="/api/v1")
-app.include_router(opportunities.router, prefix="/api/v1")
-app.include_router(dsa.router, prefix="/api/v1")
+app.include_router(opportunities.router, prefix="/api/v1", dependencies=[Depends(limit_ai_usage)])
+app.include_router(dsa.router, prefix="/api/v1", dependencies=[Depends(limit_ai_usage)])
 app.include_router(resources.router, prefix="/api/v1")
-app.include_router(orchestrator.router, prefix="/api/v1")
+app.include_router(telegram.router, prefix="/api/v1")
+app.include_router(orchestrator.router, prefix="/api/v1", dependencies=[Depends(limit_ai_usage)])
 
 
 @app.get("/api/v1/health")
@@ -93,3 +97,15 @@ def health_check() -> dict[str, str]:
 @app.get("/api/v1/ready")
 def ready_check() -> dict[str, str]:
     return {"status": "ready"}
+
+
+@app.get("/api/v1/config")
+def public_config() -> dict[str, bool]:
+    """Runtime mode, so the UI can say when it is a demo or running without a real model."""
+    settings = get_settings()
+    return {"demo_mode": settings.demo_mode, "ai_enabled": settings.gemini_configured, "ai_unavailable": GeminiClient.recently_failed()}
+
+
+# In production the API serves the built website, so both share one origin.
+if FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="website")

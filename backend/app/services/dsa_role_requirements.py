@@ -4,7 +4,6 @@ from sqlalchemy.orm import Session
 
 from app.models.dsa_problem import DSAProblem
 from app.models.dsa_progress import DSAProgress
-from app.models.leetcode_state import LeetCodeState
 
 
 # Pre-configured per-role DSA requirement tabs

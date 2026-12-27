@@ -1,9 +1,10 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, Float, func
+from sqlalchemy import ForeignKey, Integer, String, Text, Float, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
+from app.db.types import UTCDateTime
 
 
 class Opportunity(Base):
@@ -18,4 +19,4 @@ class Opportunity(Base):
     url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     required_skills: Mapped[str | None] = mapped_column(Text, nullable=True)
     match_score: Mapped[float | None] = mapped_column(Float, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now(), nullable=False)

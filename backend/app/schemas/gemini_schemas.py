@@ -66,3 +66,7 @@ class ContentClassificationResult(BaseModel):
     category: Literal["academic_announcement", "assignment_notice", "internship_opportunity", "personal_message", "spam_or_irrelevant"] = Field("academic_announcement")
     contains_actionable_items: bool = Field(True)
     reasoning: str = Field(...)
+
+
+class DecisionExplanation(BaseModel):
+    explanation: str = Field(..., min_length=1)

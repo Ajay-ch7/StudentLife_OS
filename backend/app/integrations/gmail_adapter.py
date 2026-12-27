@@ -1,10 +1,9 @@
 import base64
-import email
 from email.message import EmailMessage
 import logging
 from typing import Any
 
-from app.integrations.google_auth import get_gmail_service, is_google_authenticated
+from app.integrations.google_auth import get_gmail_service
 
 logger = logging.getLogger(__name__)
 
@@ -133,6 +132,8 @@ class GmailAdapter:
         Send an existing draft after human approval has been confirmed.
         """
         if not self.is_connected():
+            if draft_id.startswith("mock-draft-"):
+                return {"status": "success", "mocked": True, "message": "Simulated send: no Gmail account is connected"}
             logger.info("Gmail is not connected; cannot send draft %s", draft_id)
             return {"status": "failed", "error": "Gmail is not connected"}
 

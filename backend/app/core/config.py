@@ -1,19 +1,27 @@
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     app_env: str = "development"
     log_level: str = "INFO"
+    # Public demo: every visitor gets a private, seeded, temporary workspace and no external account is touched.
+    demo_mode: bool = False
+    demo_requests_per_10_min: int = 30
+    demo_requests_per_day: int = 500
+    # Comma-separated origins allowed to call the API from another host.
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    max_upload_bytes: int = 1_000_000
     gemini_api_key: str = "changeme"
-    gemini_model: str = "gemini-1.5-flash"
+    gemini_model: str = "gemini-flash-lite-latest"
     gemini_timeout_seconds: int = 30
     database_url: str = "sqlite:///./data/sqlite/student_life_os.db"
-    upload_dir: str = "./data/uploads"
-    backend_host: str = "0.0.0.0"
-    backend_port: int = 8000
+    # Public https address of this server. With it, Telegram delivers messages by webhook
+    # instead of polling. Render sets RENDER_EXTERNAL_URL by itself.
+    public_url: str = Field(default="", validation_alias=AliasChoices("PUBLIC_URL", "RENDER_EXTERNAL_URL"))
     telegram_bot_token: str | None = None
     telegram_chat_id: str | None = None
     telegram_mock_mode: bool = True
@@ -23,12 +31,21 @@ class Settings(BaseSettings):
     leetcode_username: str | None = None
     leetcode_poll_interval_seconds: int = 60
     leetcode_enabled: bool = True
-    featherless_api_key: str = "changeme"
-    featherless_model: str = "Qwen/Qwen2.5-1.5B-Instruct"
-    featherless_api_url: str = "https://api.featherless.ai/v1/chat/completions"
-    featherless_timeout_seconds: int = 30
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    @property
+    def gemini_configured(self) -> bool:
+        return self.gemini_api_key.strip() not in {"", "changeme"}
+
+    @model_validator(mode="after")
+    def isolate_demo(self) -> "Settings":
+        if self.demo_mode:
+            # Visitors connect their own chat; nobody may message the owner's.
+            self.telegram_chat_id = None
+            self.telegram_mock_mode = not self.telegram_bot_token
+            self.leetcode_enabled = False
+        return self
 
 
 @lru_cache
@@ -40,6 +57,7 @@ BASE_DIR = Path(__file__).resolve().parents[3]
 DATA_DIR = BASE_DIR / "data"
 SQLITE_DIR = DATA_DIR / "sqlite"
 UPLOAD_DIR = DATA_DIR / "uploads"
+FRONTEND_DIST = BASE_DIR / "frontend" / "dist"
 
 
 def ensure_data_directories() -> None:

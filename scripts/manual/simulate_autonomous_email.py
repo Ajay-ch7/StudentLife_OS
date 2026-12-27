@@ -2,7 +2,7 @@
 Autonomous Email-to-Action Workflow Demonstration Script
 Demonstrates the full end-to-end pipeline:
 1. Incoming Email arrival
-2. OpenClaw autonomous detection
+2. StudentLife autonomous detection
 3. Extraction & Normalization
 4. LLM reasoning (priority, deadlines, smart task update, reasoning)
 5. Database updates (EmailMessage, Task, Deadline)
@@ -20,12 +20,11 @@ sys.path.insert(0, str(ROOT_DIR / "backend"))
 sys.path.insert(0, str(ROOT_DIR))
 
 from app.db.database import SessionLocal, init_db
-from app.models.calendar_event import CalendarEvent
 from app.models.deadline import Deadline
 from app.models.email_message import EmailMessage
 from app.models.student_profile import StudentProfile, User
 from app.models.task import Task
-from openclaw.workflows.email_to_action_workflow import EmailToActionWorkflow
+from agents.workflows.email_to_action_workflow import EmailToActionWorkflow
 
 
 async def run_simulation():
@@ -109,13 +108,13 @@ async def run_simulation():
             ),
         }
 
-        print(f"\n[Step 1] Incoming Email Detected by OpenClaw:")
+        print("\n[Step 1] Incoming Email Detected by StudentLife:")
         print(f"  From    : {incoming_email['from']}")
         print(f"  Subject : {incoming_email['subject']}")
         print(f"  ID      : {incoming_email['id']}")
 
-        # 2. OpenClaw Autonomous Trigger (No user command needed!)
-        print("\n[Step 2] Triggering OpenClaw EmailToActionWorkflow autonomously...")
+        # 2. StudentLife Autonomous Trigger (No user command needed!)
+        print("\n[Step 2] Triggering StudentLife EmailToActionWorkflow autonomously...")
         workflow = EmailToActionWorkflow()
         result = await workflow.run(user_id=user.id, db=db, payload=incoming_email)
 

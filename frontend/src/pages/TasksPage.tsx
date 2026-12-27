@@ -11,7 +11,7 @@ export default function TasksPage({ tasks, onChanged }: Props) {
   async function addTask(event: FormEvent) {
     event.preventDefault(); setError(null);
     try {
-      const task = await api.createTask({ ...form, deadline: form.deadline ? new Date(form.deadline).toISOString() : null, category: form.category || null, description: form.description || null, estimated_effort_hours: form.estimated_effort_hours ? Number(form.estimated_effort_hours) : null, source: 'manual', status: 'pending', is_confirmed_deadline: true });
+      await api.createTask({ ...form, deadline: form.deadline ? new Date(form.deadline).toISOString() : null, category: form.category || null, description: form.description || null, estimated_effort_hours: form.estimated_effort_hours ? Number(form.estimated_effort_hours) : null, source: 'manual', status: 'pending', is_confirmed_deadline: true });
       await onChanged(); setForm(emptyForm);
     } catch (requestError) { setError(requestError instanceof Error ? requestError.message : 'Unable to create task.'); }
   }

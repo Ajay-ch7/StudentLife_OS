@@ -1,7 +1,5 @@
-import json
 import logging
 from pathlib import Path
-from typing import Any
 
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
@@ -60,6 +58,8 @@ def get_google_credentials(interactive: bool = False) -> Credentials | None:
     If credentials exist but are expired, automatically refreshes them.
     If no credentials exist and interactive=True, launches local browser OAuth flow.
     """
+    if get_settings().demo_mode:
+        return None  # Demo visitors must never reach the owner's account.
     token_path = get_token_path()
     secrets_path = get_credentials_path()
     creds: Credentials | None = None

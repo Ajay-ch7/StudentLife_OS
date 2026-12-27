@@ -29,6 +29,7 @@ class ProfileResponse(APIModel):
     available_study_hours: float | None = None
     preferred_study_times: str | None = None
     notification_preferences: str | None = None
+    leetcode_username: str | None = None
 
 
 class ProfileInput(BaseModel):
@@ -45,6 +46,7 @@ class ProfileInput(BaseModel):
     available_study_hours: float | None = Field(default=None, ge=0, le=24)
     preferred_study_times: str | None = Field(default=None, max_length=500)
     notification_preferences: str | None = Field(default=None, max_length=1000)
+    leetcode_username: str | None = Field(default=None, max_length=64, pattern=r"^[A-Za-z0-9_-]*$")
 
 
 class ProfileEnvelope(APIModel):

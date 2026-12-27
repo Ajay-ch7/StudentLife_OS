@@ -1,8 +1,9 @@
 from datetime import datetime
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, Boolean, func
+from sqlalchemy import ForeignKey, Integer, String, Text, Boolean, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
+from app.db.types import UTCDateTime
 
 
 class EmailMessage(Base):
@@ -24,7 +25,7 @@ class EmailMessage(Base):
     requires_action: Mapped[bool] = mapped_column(Boolean, default=False)
     action_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
     reasoning: Mapped[str | None] = mapped_column(Text, nullable=True)
-    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    processed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), server_default=func.now(), nullable=False)
 

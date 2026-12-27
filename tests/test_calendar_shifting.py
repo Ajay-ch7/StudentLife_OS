@@ -3,11 +3,9 @@ Tests for low-priority calendar event shifting to free days with Telegram approv
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy import create_engine
@@ -17,14 +15,10 @@ from app.db.database import Base
 from app.models.approval_request import ApprovalRequest
 from app.models.calendar_event import CalendarEvent
 from app.models.student_profile import User
-from app.models.task import Task
 from app.schemas.orchestration_schemas import AgentActionItem
-from app.services.approval_service import ApprovalService
 from app.services.orchestrator import multi_agent_orchestrator
 from app.services.scheduling_service import (
     detect_shiftable_low_priority_events,
-    find_candidate_free_slots,
-    get_management_context_snapshot,
     is_high_priority_event,
     is_low_priority_event,
     normalize_datetime,

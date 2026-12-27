@@ -1,4 +1,4 @@
-﻿"""
+"""
 REST API endpoints for the Multi-Agent Orchestration Layer.
 
 POST /api/v1/orchestrate         — Manually trigger an orchestrated event
@@ -10,13 +10,13 @@ import json
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.api.v1.dependencies import get_current_user_id
 from app.db.database import get_db
 from app.models.activity_log import ActivityLog
-from app.models.student_profile import User
 from app.schemas.orchestration_schemas import OrchestratorEvent, OrchestratorEventType, OrchestratedResult
 from app.services.orchestrator import multi_agent_orchestrator
 
@@ -27,35 +27,18 @@ logger = logging.getLogger(__name__)
 class OrchestrateRequest(BaseModel):
     event_type: OrchestratorEventType
     payload: dict[str, Any] = {}
-    user_id: int | None = None
-
-
-class OrchestrateHistoryItem(BaseModel):
-    id: int
-    orchestration_id: str | None
-    activity_type: str
-    message: str
-    metadata: dict[str, Any] | None
-    created_at: str
 
 
 @router.post("/orchestrate", response_model=OrchestratedResult)
 async def trigger_orchestration(
     request: OrchestrateRequest,
+    user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> OrchestratedResult:
     """
     Manually trigger a multi-agent orchestration event.
     Returns the full OrchestratedResult with decision, execution log, and status.
     """
-    # Resolve user
-    user_id = request.user_id
-    if user_id is None:
-        first_user = db.query(User).first()
-        if not first_user:
-            raise HTTPException(status_code=404, detail="No users found. Please onboard first.")
-        user_id = first_user.id
-
     event = OrchestratorEvent(
         event_type=request.event_type,
         user_id=user_id,
@@ -66,13 +49,14 @@ async def trigger_orchestration(
         result = await multi_agent_orchestrator.run(event, db)
         return result
     except Exception as exc:
-        logger.error("Orchestration endpoint error: %s", exc)
-        raise HTTPException(status_code=500, detail=f"Orchestration failed: {exc}")
+        logger.exception("Orchestration endpoint error")
+        raise HTTPException(status_code=500, detail="Orchestration failed") from exc
 
 
 @router.get("/orchestrate/history")
 def get_orchestration_history(
-    limit: int = 20,
+    limit: int = Query(default=20, ge=1, le=100),
+    user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
     """
@@ -82,6 +66,7 @@ def get_orchestration_history(
     entries = (
         db.query(ActivityLog)
         .filter(
+            ActivityLog.user_id == user_id,
             ActivityLog.activity_type.in_([
                 "orchestration_decision",
                 "orchestration_fallback",

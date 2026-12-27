@@ -10,7 +10,7 @@ from app.models.dsa_problem import DSAProblem
 from app.models.leetcode_state import LeetCodeState
 from app.models.student_profile import StudentProfile, User
 from app.services.dsa_service import DSAService
-from openclaw.workflows.dsa_workflow import DSARecommendationWorkflow
+from agents.workflows.dsa_workflow import DSARecommendationWorkflow
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ class LeetCodeWatcherService:
     """
     Autonomous background watcher service for LeetCode profile & submission tracking.
     Polls LeetCode's GraphQL API periodically, performs change detection against SQLite state,
-    records newly solved problems, syncs DSA progress, and triggers OpenClaw recommendation workflows.
+    records newly solved problems, syncs DSA progress, and triggers StudentLife recommendation workflows.
     """
 
     def __init__(self, interval_seconds: int | None = None) -> None:
@@ -70,9 +70,11 @@ class LeetCodeWatcherService:
     async def check_user_leetcode_updates(self, db: Session, user_id: int) -> dict:
         """
         Poll LeetCode for profile stats and recent submissions for the target user.
-        Detect newly accepted submissions, update local DB state, and trigger OpenClaw workflow if new ACs found.
+        Detect newly accepted submissions, update local DB state, and triggers StudentLife workflow if new ACs found.
         """
         username = self.get_configured_username(db, user_id)
+        if not username and self.settings.demo_mode:
+            return {"status": "skipped", "reason": "This is sample data. Add your LeetCode username under Settings to sync your own."}
         if not username:
             return {"status": "skipped", "reason": "No LeetCode username configured"}
 
@@ -188,7 +190,7 @@ class LeetCodeWatcherService:
             DSAService.sync_progress(db, user_id)
             logger.info("Recorded %d new LeetCode accepted submission(s) for @%s", len(newly_solved_items), username)
 
-            # 5. Trigger OpenClaw workflow to analyze goals & dispatch Telegram alert
+            # 5. Trigger StudentLife workflow to analyze goals & dispatch Telegram alert
             workflow_payload = {
                 "username": username,
                 "newly_solved": newly_solved_items,

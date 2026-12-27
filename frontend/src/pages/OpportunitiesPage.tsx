@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   api,
   type ActiveJobPipelineItem,
   type JobActivityItem,
+  type RoleReadiness,
 } from '../api/client';
 
 export default function OpportunitiesPage() {
   const [pipelineJobs, setPipelineJobs] = useState<ActiveJobPipelineItem[]>([]);
   const [activities, setActivities] = useState<JobActivityItem[]>([]);
-  const [dsaRoles, setDsaRoles] = useState<Record<string, any>>({});
+  const [dsaRoles, setDsaRoles] = useState<Record<string, unknown>>({});
   const [activeTab, setActiveTab] = useState<'pipeline' | 'roles' | 'activity'>('pipeline');
   const [expandedSOPId, setExpandedSOPId] = useState<number | null>(null);
   const [editingSOPId, setEditingSOPId] = useState<number | null>(null);
@@ -27,16 +28,14 @@ export default function OpportunitiesPage() {
 
   // Selected DSA Role for Role Tab View
   const [selectedRoleTab, setSelectedRoleTab] = useState<string>('Software Engineer');
-  const [selectedRoleReadiness, setSelectedRoleReadiness] = useState<any>(null);
+  const [selectedRoleReadiness, setSelectedRoleReadiness] = useState<RoleReadiness | null>(null);
 
-  const fetchPipeline = () => {
+  const fetchPipeline = useCallback(() => {
     api.getJobPipeline().then((data) => {
       setPipelineJobs(data);
-      if (data.length > 0 && expandedSOPId === null) {
-        setExpandedSOPId(data[0].id);
-      }
+      setExpandedSOPId((current) => current ?? data[0]?.id ?? null);
     }).catch(() => setPipelineJobs([]));
-  };
+  }, []);
 
   const fetchActivities = () => {
     api.getJobActivity().then(setActivities).catch(() => setActivities([]));
@@ -50,7 +49,7 @@ export default function OpportunitiesPage() {
     fetchPipeline();
     fetchActivities();
     fetchRoles();
-  }, []);
+  }, [fetchPipeline]);
 
   useEffect(() => {
     if (selectedRoleTab) {
@@ -86,8 +85,8 @@ export default function OpportunitiesPage() {
       if (createdJob.sop_status !== 'discarded') {
         setExpandedSOPId(createdJob.id);
       }
-    } catch (err: any) {
-      setProcessStatusNotice(`Error processing job: ${err?.message || 'Failed to analyze'}`);
+    } catch (err) {
+      setProcessStatusNotice(`Error processing job: ${err instanceof Error ? err.message : 'Failed to analyze'}`);
     } finally {
       setIsProcessing(false);
     }
@@ -189,7 +188,7 @@ export default function OpportunitiesPage() {
       </div>
 
       {/* Primary Tab Switcher */}
-      <div style={{ display: 'flex', gap: '10px', borderBottom: '1px solid #2a3540', paddingBottom: '12px', marginBottom: '20px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', borderBottom: '1px solid #2a3540', paddingBottom: '12px', marginBottom: '20px' }}>
         <button
           className={activeTab === 'pipeline' ? 'primary-button' : 'secondary-button'}
           onClick={() => setActiveTab('pipeline')}
@@ -245,7 +244,7 @@ export default function OpportunitiesPage() {
                     }}
                   >
                     {/* Job Card Top Header */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                           <h3 style={{ margin: 0, fontSize: '1.25rem', color: '#e9edf5' }}>{job.title}</h3>
@@ -343,11 +342,11 @@ export default function OpportunitiesPage() {
 
                     {/* Toggle Button for SOP */}
                     {!isDiscarded && (
-                      <div style={{ marginTop: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #283440', paddingTop: '12px' }}>
+                      <div style={{ marginTop: '14px', display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid #283440', paddingTop: '12px' }}>
                         <button
                           className="secondary-button"
                           onClick={() => setExpandedSOPId(isExpanded ? null : job.id)}
-                          style={{ fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}
+                          style={{ fontSize: '0.85rem', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px' }}
                         >
                           {isExpanded ? '▲ Hide SOP Draft' : '▼ View Tailored Statement of Purpose (SOP)'}
                           <span
@@ -363,7 +362,7 @@ export default function OpportunitiesPage() {
                           </span>
                         </button>
 
-                        <div style={{ display: 'flex', gap: '8px' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                           {isExpanded && (
                             <>
                               <button
@@ -453,7 +452,7 @@ export default function OpportunitiesPage() {
                         )}
 
                         {/* Quick Tone Re-drafting controls */}
-                        <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.8rem', color: '#82909d' }}>
+                        <div style={{ marginTop: '12px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px', fontSize: '0.8rem', color: '#82909d' }}>
                           <span>Re-draft with AI:</span>
                           <button
                             className="secondary-button"
@@ -525,11 +524,11 @@ export default function OpportunitiesPage() {
               <div style={{ marginTop: '20px' }}>
                 <h4 style={{ fontSize: '0.95rem', color: '#e9edf5', marginBottom: '12px' }}>Required Topics & Verified Confidence</h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {selectedRoleReadiness.topic_breakdown?.map((t: any, idx: number) => {
+                  {selectedRoleReadiness.topic_breakdown?.map((t, idx) => {
                     const pct = Math.round(t.confidence * 100);
                     return (
                       <div key={idx} style={{ background: '#121921', padding: '12px 16px', borderRadius: '6px', border: '1px solid #24303c' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', fontSize: '0.85rem' }}>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', marginBottom: '6px', fontSize: '0.85rem' }}>
                           <strong style={{ color: '#e9edf5' }}>{t.topic}</strong>
                           <span style={{ color: t.confidence >= 0.6 ? '#67d391' : '#f2b84b', fontFamily: 'Space Mono' }}>
                             {pct}% ({t.status.toUpperCase()})
@@ -586,7 +585,7 @@ export default function OpportunitiesPage() {
                       borderRadius: '0 6px 6px 0',
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center' }}>
                       <span
                         style={{
                           fontSize: '0.75rem',
@@ -637,7 +636,7 @@ export default function OpportunitiesPage() {
               borderRadius: '8px',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <div>
                 <span className="eyebrow">Autonomous Ingestion</span>
                 <h3 style={{ margin: 0, fontSize: '1.25rem', color: '#e9edf5' }}>Ingest & Evaluate Job Opportunity</h3>
@@ -700,7 +699,7 @@ export default function OpportunitiesPage() {
                   </label>
                   <select
                     value={tonePreference}
-                    onChange={(e) => setTonePreference(e.target.value as any)}
+                    onChange={(e) => setTonePreference(e.target.value as 'formal' | 'conversational')}
                     style={{ width: '100%', padding: '8px 12px', background: '#1c2631', border: '1px solid #2f3e4e', borderRadius: '4px', color: '#fff' }}
                   >
                     <option value="formal">Formal & Rigorous</option>

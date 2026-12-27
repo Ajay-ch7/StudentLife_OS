@@ -1,15 +1,15 @@
 from datetime import datetime, timezone
 import json
-from pathlib import Path
 from typing import Any
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.integrations.telegram_adapter import TelegramAdapter
+from app.services.telegram_link import chat_id_for
 from app.models.activity_log import ActivityLog
-from app.models.approval_request import ApprovalRequest
 from app.models.calendar_event import CalendarEvent
 from app.models.deadline import Deadline
+from app.models.email_message import EmailMessage
 from app.models.student_profile import StudentProfile, User
 from app.models.task import Task
 from app.schemas.tools import (
@@ -509,7 +509,7 @@ def search_student_knowledge(payload: SearchKnowledgeInput, user_id: int, db: Se
     description="Send a notification or morning briefing to the student via Telegram (requires user approval).",
 )
 async def send_telegram_message(payload: SendTelegramMessageToolInput, user_id: int, db: Session) -> dict[str, Any]:
-    msg = await telegram_adapter.send_message(text=payload.text, chat_id=payload.chat_id)
+    msg = await telegram_adapter.send_message(text=payload.text, chat_id=chat_id_for(db, user_id))
     AuditService.log_user_activity(
         db=db,
         user_id=user_id,
@@ -595,6 +595,20 @@ def create_google_calendar_event(payload: CreateGoogleCalendarEventInput, user_i
     }
 
 
+def demo_inbox(db: Session, user_id: int, limit: int, only_new: bool = False) -> list[dict[str, Any]]:
+    """The demo's sample emails, in the same shape the Gmail adapter returns."""
+    query = db.query(EmailMessage).filter(EmailMessage.user_id == user_id)
+    if only_new:
+        query = query.filter(EmailMessage.processing_status == "new")
+    return [
+        {
+            "id": email.gmail_id, "thread_id": email.thread_id, "from": email.sender, "subject": email.subject,
+            "date": email.date_str, "snippet": email.snippet, "body": email.body,
+        }
+        for email in query.order_by(EmailMessage.created_at.desc()).limit(limit)
+    ]
+
+
 @tool_registry.register(
     name="list_gmail_messages",
     input_model=ListGmailMessagesInput,
@@ -602,6 +616,8 @@ def create_google_calendar_event(payload: CreateGoogleCalendarEventInput, user_i
     description="Fetch recent email messages or announcements from Gmail.",
 )
 def list_gmail_messages(payload: ListGmailMessagesInput, user_id: int, db: Session) -> list[dict[str, Any]]:
+    if get_settings().demo_mode:
+        return demo_inbox(db, user_id, payload.max_results)
     return gmail_adapter.list_recent_messages(query=payload.query, max_results=payload.max_results)
 
 
@@ -662,8 +678,12 @@ def send_email_draft(payload: SendEmailDraftInput, user_id: int, db: Session) ->
 )
 async def scan_gmail_inbox(payload: ScanGmailInboxInput, user_id: int, db: Session) -> dict[str, Any]:
     inbox_service = InboxService(gemini_service)
-    messages = gmail_adapter.list_recent_messages(query=payload.query, max_results=payload.max_results)
-    
+    demo = get_settings().demo_mode
+    if demo:
+        messages = demo_inbox(db, user_id, payload.max_results, only_new=True)
+    else:
+        messages = gmail_adapter.list_recent_messages(query=payload.query, max_results=payload.max_results)
+
     if not messages:
         return {
             "status": "success",
@@ -691,6 +711,14 @@ async def scan_gmail_inbox(payload: ScanGmailInboxInput, user_id: int, db: Sessi
             "tasks_extracted": res.get("total_extracted", 0),
         })
         all_created_tasks.extend(res.get("tasks_created", []))
+        if demo and not payload.dry_run:
+            db.query(EmailMessage).filter(EmailMessage.user_id == user_id, EmailMessage.gmail_id == msg["id"]).update({
+                "processing_status": "processed",
+                "has_tasks_extracted": bool(res["tasks_created"]),
+                "reasoning": res["summary"],
+                "processed_at": datetime.now(timezone.utc),
+            })
+            db.commit()
 
     return {
         "status": "success",
@@ -718,5 +746,3 @@ async def sync_leetcode_progress(payload: SyncLeetCodeProgressInput, user_id: in
 
     res = await leetcode_watcher_service.check_user_leetcode_updates(db=db, user_id=user_id)
     return res
-
-

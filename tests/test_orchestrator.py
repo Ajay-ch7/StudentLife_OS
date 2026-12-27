@@ -4,8 +4,6 @@ Covers routing, context merging, dispatch mapping, fallback behavior, and approv
 """
 from __future__ import annotations
 
-import asyncio
-import json
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -29,7 +27,6 @@ from app.services.orchestrator import (
     _HIGH_IMPACT_ACTIONS,
     _is_dsa_conflict,
     _is_job_related_email,
-    multi_agent_orchestrator,
 )
 
 # ─────────────────────────────────────────────────────────

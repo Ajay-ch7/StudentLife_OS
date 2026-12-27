@@ -3,7 +3,6 @@ Standalone Google OAuth setup script for StudentLife OS.
 Run this directly to authenticate your Google Account for Google Calendar & Gmail API:
     python connect_google.py
 """
-import os
 import sys
 from pathlib import Path
 
@@ -50,7 +49,7 @@ def main() -> None:
             print("\n==================================================")
             print(" [SUCCESS] Google Authentication Complete!")
             print(f" Token successfully saved to: {get_token_path()}")
-            print(" Google Calendar & Gmail are now connected to OpenClaw.")
+            print(" Google Calendar & Gmail are now connected to StudentLife.")
             print("==================================================")
         else:
             print("\n[WARNING] Flow finished but credentials could not be verified.")

@@ -1,5 +1,3 @@
-import asyncio
-from datetime import date, datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy import create_engine
@@ -12,7 +10,7 @@ from app.models.dsa_progress import DSAProgress
 from app.models.leetcode_state import LeetCodeState
 from app.models.student_profile import StudentProfile, User
 from app.services.leetcode_watcher_service import LeetCodeWatcherService
-from openclaw.workflows.dsa_workflow import DSARecommendationWorkflow
+from agents.workflows.dsa_workflow import DSARecommendationWorkflow
 
 
 @pytest.fixture
@@ -89,7 +87,7 @@ async def test_leetcode_query_client_recent_submissions():
 
 
 @pytest.mark.asyncio
-async def test_leetcode_watcher_change_detection_and_openclaw(test_db):
+async def test_leetcode_watcher_change_detection_and_workflow(test_db):
     session, user = test_db
 
     watcher = LeetCodeWatcherService(interval_seconds=60)
@@ -188,7 +186,7 @@ async def test_dsa_recommendation_workflow_telegram_message_formatting(test_db):
     assert "• 3Sum (Medium)" in sent_text
 
     # Verify recommendation section
-    assert "OpenClaw Recommendation:" in sent_text
+    assert "StudentLife Recommendation:" in sent_text
     assert res["recommendation"] is not None
     assert len(res["recommendation"]) > 0
 

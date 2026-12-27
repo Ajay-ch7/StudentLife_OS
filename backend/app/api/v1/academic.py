@@ -1,11 +1,13 @@
 from typing import Any
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 import re
+import uuid
 from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_current_user_id
 from app.db.database import get_db
+from app.db.serialization import row_to_dict
 from app.models.assignment import Assignment
 from app.models.course import Course
 from app.models.exam import Exam
@@ -17,7 +19,7 @@ from app.models.study_session import StudySession
 from app.schemas.academic import AssignmentCreate, ExamCreate, StudyPlanCreate, StudySessionCreate
 from app.services.study_plan_service import StudyPlanService
 import json
-from app.core.config import UPLOAD_DIR
+from app.core.config import UPLOAD_DIR, get_settings
 
 router = APIRouter(prefix="/academic", tags=["academic"])
 
@@ -54,7 +56,7 @@ def assignments(user_id: int = Depends(get_current_user_id), db: Session = Depen
 def create_assignment(payload: AssignmentCreate, user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)) -> Any:
     item = Assignment(user_id=user_id, **payload.model_dump())
     db.add(item); db.commit(); db.refresh(item)
-    return item
+    return row_to_dict(item)
 
 
 @router.get("/exams")
@@ -77,7 +79,7 @@ def exams(user_id: int = Depends(get_current_user_id), db: Session = Depends(get
 def create_exam(payload: ExamCreate, user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)) -> Any:
     item = Exam(user_id=user_id, **payload.model_dump())
     db.add(item); db.commit(); db.refresh(item)
-    return item
+    return row_to_dict(item)
 
 
 @router.post("/study-sessions")
@@ -86,12 +88,12 @@ def create_study_session(payload: StudySessionCreate, user_id: int = Depends(get
         raise HTTPException(status_code=422, detail="planned_end must be after planned_start")
     item = StudySession(user_id=user_id, **payload.model_dump())
     db.add(item); db.commit(); db.refresh(item)
-    return item
+    return row_to_dict(item)
 
 
 @router.get("/study-sessions")
 def study_sessions(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)) -> Any:
-    return db.query(StudySession).filter(StudySession.user_id == user_id).order_by(StudySession.planned_start.asc()).all()
+    return [row_to_dict(row) for row in db.query(StudySession).filter(StudySession.user_id == user_id).order_by(StudySession.planned_start.asc()).all()]
 
 
 @router.get("/study-plans")
@@ -123,36 +125,36 @@ def generate_study_plan(user_id: int = Depends(get_current_user_id), db: Session
 def create_material(title: str, content: str, user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)) -> Any:
     material = StudyMaterial(user_id=user_id, title=title, content=content, material_type="note")
     db.add(material); db.commit(); db.refresh(material)
-    return material
+    return row_to_dict(material)
 
 
 @router.get("/materials")
 def materials(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)) -> Any:
-    return db.query(StudyMaterial).filter(StudyMaterial.user_id == user_id).order_by(StudyMaterial.created_at.desc()).all()
+    return [row_to_dict(row) for row in db.query(StudyMaterial).filter(StudyMaterial.user_id == user_id).order_by(StudyMaterial.created_at.desc()).all()]
 
 
 @router.get("/courses")
 def courses(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)) -> Any:
-    return db.query(Course).filter(Course.user_id == user_id).order_by(Course.name.asc()).all()
+    return [row_to_dict(row) for row in db.query(Course).filter(Course.user_id == user_id).order_by(Course.name.asc()).all()]
 
 
 @router.post("/courses")
 def create_course(code: str, name: str, semester: str | None = None, user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)) -> Any:
     course = Course(user_id=user_id, code=code, name=name, semester=semester)
     db.add(course); db.commit(); db.refresh(course)
-    return course
+    return row_to_dict(course)
 
 
 @router.post("/notes")
 def create_note(title: str, content: str, user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)) -> Any:
     note = Note(user_id=user_id, title=title, content=content)
     db.add(note); db.commit(); db.refresh(note)
-    return note
+    return row_to_dict(note)
 
 
 @router.get("/notes/search")
 def search_notes(query: str, user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)) -> Any:
-    return db.query(Note).filter(Note.user_id == user_id, Note.content.ilike(f"%{query}%")).all()
+    return [row_to_dict(row) for row in db.query(Note).filter(Note.user_id == user_id, Note.content.ilike(f"%{query}%")).all()]
 
 
 @router.post("/notes/{note_id}/revision-material")
@@ -162,12 +164,12 @@ def revision_material(note_id: int, user_id: int = Depends(get_current_user_id),
         raise HTTPException(status_code=404, detail="Note not found")
     material = StudyMaterial(user_id=user_id, title=f"Revision: {note.title}", material_type="revision", content=f"Key revision points for {note.title}:\n{note.content[:5000]}")
     db.add(material); db.commit(); db.refresh(material)
-    return material
+    return row_to_dict(material)
 
 
 @router.get("/projects")
 def projects(user_id: int = Depends(get_current_user_id), db: Session = Depends(get_db)) -> Any:
-    return db.query(Project).filter(Project.user_id == user_id).order_by(Project.due_at.asc().nullslast()).all()
+    return [row_to_dict(row) for row in db.query(Project).filter(Project.user_id == user_id).order_by(Project.due_at.asc().nullslast()).all()]
 
 
 @router.post("/materials/upload")
@@ -175,11 +177,15 @@ async def upload_material(file: UploadFile = File(...), user_id: int = Depends(g
     filename = Path(file.filename or "material.txt").name
     if not filename.lower().endswith((".txt", ".md", ".csv")):
         raise HTTPException(status_code=415, detail="Only text, Markdown, and CSV materials are supported")
-    content = (await file.read()).decode("utf-8", errors="replace")
+    raw = await file.read(get_settings().max_upload_bytes + 1)
+    if len(raw) > get_settings().max_upload_bytes:
+        raise HTTPException(status_code=413, detail="The file is too large")
+    content = raw.decode("utf-8", errors="replace")
     if not content.strip():
         raise HTTPException(status_code=422, detail="Uploaded material is empty")
     topics = sorted({topic.strip() for topic in re.findall(r"(?im)^(?:#+|\d+[.)])\s*(.{3,100})$", content)})[:50]
-    destination = UPLOAD_DIR / filename
+    # Prefix the stored name so users and repeat uploads never overwrite each other.
+    destination = UPLOAD_DIR / f"{user_id}-{uuid.uuid4().hex[:8]}-{filename}"
     destination.write_text(content, encoding="utf-8")
     material = StudyMaterial(user_id=user_id, title=filename, material_type="upload", content=content[:10000], topics_json=json.dumps(topics))
     db.add(material); db.commit(); db.refresh(material)
