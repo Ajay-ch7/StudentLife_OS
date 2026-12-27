@@ -31,7 +31,7 @@ def main():
     now = datetime.now(timezone.utc)
     start = now + timedelta(days=1, hours=2)
     end = start + timedelta(hours=1)
-    print(f"\nCreating test event on Google Calendar: '[StudentLife OS] Test Study Session'...")
+    print("\nCreating test event on Google Calendar: '[StudentLife OS] Test Study Session'...")
     res = cal.create_event(
         title="[StudentLife OS] Test Study Session",
         starts_at=start,

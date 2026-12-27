@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.models.calendar_event import CalendarEvent
 from app.models.task import Task
 from app.schemas.calendar import AvailabilityRequest, CalendarEventInput, CalendarEventUpdate
+from app.services.student_time import student_timezone
 
 
 def normalize_datetime(value: datetime) -> datetime:
@@ -144,9 +145,10 @@ def find_candidate_free_slots(
 ) -> list[dict]:
     """
     Scan the next `days_ahead` days and find open, non-conflicting time windows
-    between `start_hour` and `end_hour` that can accommodate `duration_minutes`.
+    between `start_hour` and `end_hour`, in the student's timezone, that can accommodate `duration_minutes`.
     """
-    now = datetime.now(timezone.utc)
+    tz = student_timezone(db, user_id)
+    now = datetime.now(tz)
     slots = []
     duration = timedelta(minutes=duration_minutes)
 
@@ -156,19 +158,19 @@ def find_candidate_free_slots(
             db.query(CalendarEvent)
             .filter(
                 CalendarEvent.user_id == user_id,
-                CalendarEvent.starts_at >= datetime(day_date.year, day_date.month, day_date.day, 0, 0, 0, tzinfo=timezone.utc),
-                CalendarEvent.starts_at <= datetime(day_date.year, day_date.month, day_date.day, 23, 59, 59, tzinfo=timezone.utc),
+                CalendarEvent.starts_at >= datetime(day_date.year, day_date.month, day_date.day, 0, 0, 0, tzinfo=tz),
+                CalendarEvent.starts_at <= datetime(day_date.year, day_date.month, day_date.day, 23, 59, 59, tzinfo=tz),
             )
             .order_by(CalendarEvent.starts_at.asc())
             .all()
         )
 
         has_high_priority = any(is_high_priority_event(e) for e in day_events)
-        day_start = datetime(day_date.year, day_date.month, day_date.day, start_hour, 0, 0, tzinfo=timezone.utc)
-        day_end = datetime(day_date.year, day_date.month, day_date.day, end_hour, 0, 0, tzinfo=timezone.utc)
+        day_start = datetime(day_date.year, day_date.month, day_date.day, start_hour, 0, 0, tzinfo=tz)
+        day_end = datetime(day_date.year, day_date.month, day_date.day, end_hour, 0, 0, tzinfo=tz)
 
         if day_date == now.date() and now > day_start:
-            day_start = (now + timedelta(minutes=30)).replace(minute=0 if now.minute < 30 else 30, second=0, microsecond=0)
+            day_start = (now + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
 
         cursor = day_start
         while cursor + duration <= day_end:
@@ -230,11 +232,12 @@ def detect_shiftable_low_priority_events(
             low_pri_events.append(ev)
 
     candidate_slots = find_candidate_free_slots(db, user_id, days_ahead=days_ahead)
+    tz = student_timezone(db, user_id)
     shiftable = []
 
     for low_ev in low_pri_events:
-        ev_start = normalize_datetime(low_ev.starts_at)
-        ev_end = normalize_datetime(low_ev.ends_at)
+        ev_start = normalize_datetime(low_ev.starts_at).astimezone(tz)
+        ev_end = normalize_datetime(low_ev.ends_at).astimezone(tz)
         duration_minutes = int((ev_end - ev_start).total_seconds() // 60)
         if duration_minutes <= 0:
             duration_minutes = 60
@@ -242,7 +245,7 @@ def detect_shiftable_low_priority_events(
         clash_event = None
         reason = None
         for high_ev in high_pri_events:
-            h_start = normalize_datetime(high_ev.starts_at)
+            h_start = normalize_datetime(high_ev.starts_at).astimezone(tz)
             h_end = normalize_datetime(high_ev.ends_at)
             if _overlaps(ev_start, ev_end, h_start, h_end):
                 clash_event = high_ev
@@ -356,18 +359,20 @@ def get_management_context_snapshot(db: Session, user_id: int) -> dict:
     else:
         conflict_risk_level = "low"
 
-    # Free blocks today (hours not covered by calendar events)
-    today_start = now.replace(hour=9, minute=0, second=0, microsecond=0)
-    today_end = now.replace(hour=22, minute=0, second=0, microsecond=0)
+    # Free blocks today (hours not covered by calendar events), in the student's timezone
+    tz = student_timezone(db, user_id)
+    local_now = now.astimezone(tz)
+    today_start = local_now.replace(hour=9, minute=0, second=0, microsecond=0)
+    today_end = local_now.replace(hour=22, minute=0, second=0, microsecond=0)
     today_events = [
         e for e in upcoming_events
-        if e.starts_at.date() == now.date()
+        if e.starts_at.astimezone(tz).date() == local_now.date()
     ]
     free_blocks: list[list[str]] = []
     cursor = today_start
     for event in sorted(today_events, key=lambda e: e.starts_at):
-        ev_start = event.starts_at.replace(tzinfo=timezone.utc) if event.starts_at.tzinfo is None else event.starts_at.astimezone(timezone.utc)
-        ev_end = event.ends_at.replace(tzinfo=timezone.utc) if event.ends_at.tzinfo is None else event.ends_at.astimezone(timezone.utc)
+        ev_start = event.starts_at.astimezone(tz)
+        ev_end = event.ends_at.astimezone(tz)
         if cursor < ev_start:
             free_blocks.append([cursor.strftime("%H:%M"), ev_start.strftime("%H:%M")])
         cursor = max(cursor, ev_end)
@@ -403,8 +408,9 @@ def check_incoming_event_conflicts(
     overlaps with or conflicts with any existing low-priority calendar events (learning plans, study sessions).
     For each conflicting low-priority event, identifies a candidate free slot on another free day to shift to.
     """
-    starts_at = normalize_datetime(starts_at)
-    ends_at = normalize_datetime(ends_at)
+    tz = student_timezone(db, user_id)
+    starts_at = normalize_datetime(starts_at).astimezone(tz)
+    ends_at = normalize_datetime(ends_at).astimezone(tz)
 
     all_events = db.query(CalendarEvent).filter(CalendarEvent.user_id == user_id).all()
     tasks_by_id = {t.id: t for t in db.query(Task).filter(Task.user_id == user_id).all()}
@@ -471,4 +477,4 @@ def check_incoming_event_conflicts(
                     "target_is_free_day": is_free_day,
                 })
 
-    return conflicts
+    return conflicts

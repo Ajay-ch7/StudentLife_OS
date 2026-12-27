@@ -1,20 +1,19 @@
 from typing import Any, Literal
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_current_user_id
 from app.db.database import get_db
-from app.models.activity_log import ActivityLog
 from app.models.agent_action import AgentAction
-from openclaw.workflows.briefing_workflow import MorningBriefingWorkflow
-from openclaw.workflows.email_to_action_workflow import EmailToActionWorkflow
-from openclaw.workflows.inbox_workflow import InboxProcessingWorkflow
-from openclaw.workflows.opportunity_workflow import OpportunityEvaluationWorkflow
-from openclaw.workflows.dsa_workflow import DSARecommendationWorkflow
-from openclaw.workflows.end_of_day_review import EndOfDayReviewWorkflow
-from openclaw.workflows.course_planning import CoursePlanningWorkflow
-from openclaw.workflows.opportunity_updates import OpportunityUpdateWorkflow
+from agents.workflows.briefing_workflow import MorningBriefingWorkflow
+from agents.workflows.email_to_action_workflow import EmailToActionWorkflow
+from agents.workflows.inbox_workflow import InboxProcessingWorkflow
+from agents.workflows.opportunity_workflow import OpportunityEvaluationWorkflow
+from agents.workflows.dsa_workflow import DSARecommendationWorkflow
+from agents.workflows.end_of_day_review import EndOfDayReviewWorkflow
+from agents.workflows.course_planning import CoursePlanningWorkflow
+from agents.workflows.opportunity_updates import OpportunityUpdateWorkflow
 
 router = APIRouter(prefix="/agent", tags=["agent"])
 
@@ -56,7 +55,7 @@ def get_agent_status() -> dict[str, Any]:
     """Check agent runtime status and available workflows."""
     return {
         "status": "ready",
-        "agent": "OpenClaw Local Runtime",
+        "agent": "StudentLife agent runtime",
         "available_workflows": list(WORKFLOWS.keys()),
     }
 
@@ -66,8 +65,8 @@ async def get_agent_context(
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Inspect the live context and data that OpenClaw agents receive and reason over."""
-    from openclaw.agent.student_life_agent import StudentLifeAgent
+    """Inspect the live context and data that StudentLife agents receive and reason over."""
+    from agents.agent.student_life_agent import StudentLifeAgent
     agent = StudentLifeAgent()
     context = await agent.get_student_context(user_id=user_id, db=db)
     return {
@@ -102,7 +101,7 @@ async def run_workflow(
 
 @router.get("/history")
 def get_agent_history(
-    limit: int = 20,
+    limit: int = Query(default=20, ge=1, le=100),
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
@@ -141,7 +140,7 @@ class ExplainDecisionResponse(BaseModel):
     decision_summary: str | None
     brief_reason: str | None
     explanation: str
-    provider: str = "featherless_ai"
+    provider: str = "gemini"
     model: str
 
 
@@ -152,12 +151,12 @@ async def explain_decision(
     db: Session = Depends(get_db),
 ) -> ExplainDecisionResponse:
     """
-    On-demand model decision explanation powered by Featherless AI.
+    On-demand model decision explanation.
     Strictly bypasses Gemini API and returns a concise, grounded explanation
     of what decision was made, why it was made, and what factors/constraints influenced it.
     """
     from app.services.decision_context_service import DecisionContextService
-    from app.services.featherless_service import FeatherlessService
+    from app.services.gemini_service import GeminiService
 
     ctx = DecisionContextService.get_relevant_decision(
         user_id=user_id,
@@ -172,8 +171,8 @@ async def explain_decision(
             detail="No relevant decision context found to explain.",
         )
 
-    featherless = FeatherlessService()
-    explanation = await featherless.explain_decision(ctx, user_query=request.query)
+    gemini = GeminiService()
+    explanation = await gemini.explain_decision(ctx, user_query=request.query)
 
     return ExplainDecisionResponse(
         success=True,
@@ -182,7 +181,6 @@ async def explain_decision(
         decision_summary=ctx.get("decision_summary"),
         brief_reason=ctx.get("brief_reason"),
         explanation=explanation,
-        provider="featherless_ai",
-        model=featherless.model,
+        provider="gemini",
+        model=gemini.client.settings.gemini_model,
     )
-

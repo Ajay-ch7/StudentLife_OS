@@ -28,7 +28,7 @@ def get_python_command() -> str:
 def main() -> int:
     npm_command = shutil.which("npm.cmd") or shutil.which("npm")
     if npm_command is None:
-        print("npm was not found. Install Node.js 18+ and run this command again.")
+        print("npm was not found. Install Node.js 20+ and run this command again.")
         return 1
 
     environment = os.environ.copy()
@@ -51,9 +51,9 @@ def main() -> int:
             "--reload-dir",
             backend_path,
             "--reload-dir",
-            str(ROOT_DIR / "openclaw"),
+            str(ROOT_DIR / "agents"),
             "--host",
-            "0.0.0.0",
+            "127.0.0.1",
             "--port",
             "8000",
         ],
@@ -62,7 +62,7 @@ def main() -> int:
     )
 
     frontend_process = subprocess.Popen(
-        [npm_command, "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"],
+        [npm_command, "run", "dev", "--", "--host", "127.0.0.1", "--port", "5173"],
         cwd=ROOT_DIR / "frontend",
         env=environment,
     )

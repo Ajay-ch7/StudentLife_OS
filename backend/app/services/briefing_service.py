@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models.activity_log import ActivityLog
 from app.integrations.telegram_adapter import TelegramAdapter
+from app.services.telegram_link import chat_id_for
 from app.models.calendar_event import CalendarEvent
 from app.models.deadline import Deadline
 from app.models.student_profile import User
@@ -151,12 +152,12 @@ class BriefingService:
         # 3. Dispatch notification if requested
         if send_notification:
             try:
-                msg = await self.telegram.send_message(text=formatted_message, chat_id=chat_id)
+                msg = await self.telegram.send_message(text=formatted_message, chat_id=chat_id_for(db, user_id))
                 delivery_status = "sent"
                 mocked_delivery = msg.mocked
             except Exception as err:
                 logger.error("Failed to send briefing via Telegram: %s", err)
-                delivery_status = f"failed: {err}"
+                delivery_status = "failed"
 
         # 4. Log audit and activity
         AuditService.log_agent_action(

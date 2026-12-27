@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 
 from app.models.job_pipeline import ActiveJobPipeline
 from app.models.opportunity import Opportunity
-from app.models.application import Application
 from app.models.student_profile import StudentProfile, User
 from app.models.task import Task
 from app.schemas.job_schemas import JobProcessInput, RegenerateSOPInput, UpdateSOPInput
@@ -25,6 +24,21 @@ class JobAgentService:
 
     def __init__(self, gemini_service: GeminiService | None = None) -> None:
         self.gemini = gemini_service or GeminiService()
+
+    @staticmethod
+    def _profile_facts(user: User | None, profile: StudentProfile | None) -> dict[str, Any]:
+        """Only facts the student entered. Missing values stay empty so an SOP never invents them."""
+        name = user.full_name if user else "Student"
+        return {
+            "name": name,
+            "full_name": name,
+            "degree": profile.degree if profile else None,
+            "college": profile.college if profile else None,
+            "year": f"Year {profile.year}" if profile and profile.year else None,
+            "cgpa": profile.cgpa if profile else None,
+            "skills": profile.skills if profile else None,
+            "target_roles": profile.target_roles if profile else None,
+        }
 
     @staticmethod
     def get_context_snapshot(db: Session, user_id: int) -> dict[str, Any]:
@@ -80,16 +94,7 @@ class JobAgentService:
         # Fetch student profile
         user = db.query(User).filter(User.id == user_id).first()
         profile = db.query(StudentProfile).filter(StudentProfile.user_id == user_id).first()
-        profile_dict = {
-            "name": user.full_name if user else "Student",
-            "full_name": user.full_name if user else "Student",
-            "degree": profile.degree if profile else "B.Tech in Computer Science",
-            "college": profile.college if profile else "University Engineering",
-            "year": f"Year {profile.year}" if profile and profile.year else "3rd Year",
-            "cgpa": profile.cgpa if profile else 8.8,
-            "skills": profile.skills if profile else "Python, Data Structures, Algorithms, FastAPI, React, SQL",
-            "target_roles": profile.target_roles if profile else "Software Engineer, ML Engineer",
-        }
+        profile_dict = self._profile_facts(user, profile)
 
         # Step 1: Parse the job description using Gemini
         parsed_job = await self.gemini.parse_job_posting(payload.job_text, profile=profile)
@@ -313,16 +318,7 @@ class JobAgentService:
 
         user = db.query(User).filter(User.id == user_id).first()
         profile = db.query(StudentProfile).filter(StudentProfile.user_id == user_id).first()
-        profile_dict = {
-            "name": user.full_name if user else "Student",
-            "full_name": user.full_name if user else "Student",
-            "degree": profile.degree if profile else "B.Tech in Computer Science",
-            "college": profile.college if profile else "University Engineering",
-            "year": f"Year {profile.year}" if profile and profile.year else "3rd Year",
-            "cgpa": profile.cgpa if profile else 8.8,
-            "skills": profile.skills if profile else "Python, Data Structures, Algorithms, FastAPI, React, SQL",
-            "target_roles": profile.target_roles if profile else "Software Engineer, ML Engineer",
-        }
+        profile_dict = self._profile_facts(user, profile)
 
         # Retrieve or compute readiness
         technical_role = is_technical_job(job.title, job.description, json.loads(job.required_skills or "[]"))

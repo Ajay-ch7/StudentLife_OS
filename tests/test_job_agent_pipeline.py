@@ -4,16 +4,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.db.database import SessionLocal, init_db
+from app.db.seed import delete_users
 from app.main import app
 from app.models.activity_log import ActivityLog
 from app.models.dsa_problem import DSAProblem
 from app.models.dsa_progress import DSAProgress
-from app.models.job_pipeline import ActiveJobPipeline
 from app.models.student_profile import StudentProfile, User
 from app.models.task import Task
-from app.schemas.job_schemas import JobProcessInput, RegenerateSOPInput, UpdateSOPInput
+from app.schemas.job_schemas import JobProcessInput
 from app.services.dsa_role_requirements import (
-    ROLE_REQUIREMENTS_TABS,
     compute_role_readiness,
     get_student_topic_confidence,
     has_role_context_mismatch,
@@ -28,10 +27,13 @@ def db_session():
     init_db()
     db: Session = SessionLocal()
     try:
+        # Start clean: a profile left by another test file changes the match score.
+        delete_users(db, [row.id for row in db.query(User.id)])
+
         # Ensure base user exists
         user = db.query(User).filter(User.id == 1).first()
         if not user:
-            user = User(id=1, email="kritikarunam3@gmail.com", full_name="Kriti Karunam")
+            user = User(id=1, email="asha@example.com", full_name="Asha Demo")
             db.add(user)
             db.commit()
 

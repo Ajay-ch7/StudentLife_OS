@@ -7,7 +7,6 @@ from sqlalchemy.orm import sessionmaker
 from app.core.config import DATA_DIR
 from app.db.database import Base
 from app.main import app
-from app.models.activity_log import ActivityLog
 from app.models.agent_action import AgentAction
 from app.models.calendar_event import CalendarEvent
 from app.models.student_profile import StudentProfile, User

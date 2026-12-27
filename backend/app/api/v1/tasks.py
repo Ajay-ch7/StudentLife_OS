@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_current_user_id
 from app.db.database import get_db
-from app.schemas.task import TASK_PRIORITIES, TASK_STATUSES, TaskInput, TaskResponse, TaskUpdate
+from app.schemas.task import TASK_PRIORITIES, TaskInput, TaskResponse, TaskUpdate
 from app.services.task_service import create_task, delete_task, get_task_for_user, is_overdue, list_tasks, update_task
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])

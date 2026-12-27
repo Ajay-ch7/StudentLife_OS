@@ -28,8 +28,9 @@ def init_db() -> None:
 		with engine.begin() as connection:
 			# Migrate users table
 			user_columns = {column["name"] for column in inspect(connection).get_columns("users")}
-			if "telegram_name" not in user_columns:
-				connection.execute(text("ALTER TABLE users ADD COLUMN telegram_name VARCHAR(255)"))
+			for column in ("telegram_name", "telegram_chat_id", "telegram_link_code"):
+				if column not in user_columns:
+					connection.execute(text(f"ALTER TABLE users ADD COLUMN {column} VARCHAR(255)"))
 
 			# Migrate student_profiles table
 			existing = {column["name"] for column in inspect(connection).get_columns("student_profiles")}

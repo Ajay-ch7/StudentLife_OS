@@ -9,7 +9,9 @@ from app import models  # noqa: F401
 from app.api.v1.dependencies import get_current_user_id
 from app.db.database import Base, get_db
 from app.main import app
+from app.models.application import Application
 from app.models.dsa_problem import DSAProblem
+from app.models.opportunity import Opportunity
 from app.models.student_profile import User
 from app.services.dsa_service import DSAService
 
@@ -31,6 +33,12 @@ def test_db():
     session.refresh(user)
 
     user_id = user.id
+    for company, title in (("Example Search", "Software Engineer Intern"), ("Example Pay", "Data Analyst Intern")):
+        opportunity = Opportunity(user_id=user_id, company=company, title=title, description="", source="test")
+        session.add(opportunity)
+        session.flush()
+        session.add(Application(user_id=user_id, opportunity_id=opportunity.id, status="submitted"))
+    session.commit()
 
     def override_get_db():
         db = SessionClass()
@@ -52,15 +60,14 @@ def test_ensure_job_applications_and_plans(test_db):
     db, user, client = test_db
 
     apps = DSAService.ensure_job_applications_and_plans(db, user.id)
-    assert len(apps) >= 4
+    assert len(apps) == 2
 
     summary = DSAService.get_job_applications_dsa_summary(db, user.id)
-    assert len(summary) >= 4
-    companies = {s["company"] for s in summary}
-    assert "Google" in companies
-    assert "Razorpay" in companies
-    assert "Microsoft" in companies
-    assert "Flipkart" in companies
+    assert {s["company"] for s in summary} == {"Example Search", "Example Pay"}
+    assert all(s["total_planned"] > 0 for s in summary)
+
+    # Asking again must not duplicate the plan.
+    assert DSAService.get_job_applications_dsa_summary(db, user.id) == summary
 
 
 def test_dynamic_dsa_matching_and_completion_percentage(test_db):
@@ -68,14 +75,14 @@ def test_dynamic_dsa_matching_and_completion_percentage(test_db):
 
     # Ensure job applications exist
     apps = DSAService.ensure_job_applications_and_plans(db, user.id)
-    google_app = next(a for a in apps if "Google" in (a.notes or ""))
+    application = apps[0]
 
-    # Before adding solved problems, google completion should be 0.0%
-    plan_before = DSAService.get_job_dsa_plan(db, user.id, google_app.id)
+    # Before adding solved problems, completion should be 0.0%
+    plan_before = DSAService.get_job_dsa_plan(db, user.id, application.id)
     assert plan_before["completion_percentage"] == 0.0
     assert plan_before["solved_count"] == 0
 
-    # Add a solved LeetCode problem that matches one in Google's plan ("Two Sum")
+    # Add a solved LeetCode problem that matches one in the plan ("Two Sum")
     solved1 = DSAProblem(
         user_id=user.id,
         title="Two Sum",
@@ -88,7 +95,7 @@ def test_dynamic_dsa_matching_and_completion_percentage(test_db):
     db.commit()
 
     # Re-check plan
-    plan_after = DSAService.get_job_dsa_plan(db, user.id, google_app.id)
+    plan_after = DSAService.get_job_dsa_plan(db, user.id, application.id)
     assert plan_after["solved_count"] == 1
     assert plan_after["completion_percentage"] > 0.0
     assert any(p["title"] == "Two Sum" and p["is_solved"] for p in plan_after["solved_problems"])
@@ -105,7 +112,7 @@ def test_dsa_job_applications_endpoints(test_db):
     assert res.status_code == 200
     data = res.json()
     assert isinstance(data, list)
-    assert len(data) >= 4
+    assert len(data) == 2
 
     app_id = data[0]["application_id"]
 

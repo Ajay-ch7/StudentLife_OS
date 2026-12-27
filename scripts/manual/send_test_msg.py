@@ -18,7 +18,7 @@ MSG = (
     "Your setup is complete:\n"
     "- Gemini AI (gemini-3.1-flash-lite) connected\n"
     "- Telegram bot active\n"
-    "- OpenClaw local agent ready\n\n"
+    "- Agents ready\n\n"
     "Run start.py to launch the full app.\n"
     "Morning Briefings will be delivered right here!"
 )

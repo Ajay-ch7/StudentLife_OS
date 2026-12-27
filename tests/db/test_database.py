@@ -4,8 +4,6 @@ from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import sessionmaker
 
 from app.db.database import Base
-from app.models.student_profile import StudentProfile, User
-from app.models.task import Task
 from app.repositories.profile_repository import ProfileRepository
 from app.repositories.task_repository import TaskRepository
 from app.repositories.user_repository import UserRepository
@@ -39,6 +37,7 @@ def test_schema_contains_phase_one_tables() -> None:
         "study_plans",
         "study_sessions",
         "tasks",
+        "telegram_alert_deliveries",
         "users",
     }
 

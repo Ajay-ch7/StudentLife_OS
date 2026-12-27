@@ -40,7 +40,7 @@ async def main() -> None:
         username = sender.get("username") or chat.get("username") or "N/A"
         text     = msg.get("text", "")
 
-        print(f"\nMessage received!")
+        print("\nMessage received!")
         print(f"  chat_id  : {chat_id}")
         print(f"  username : @{username}")
         print(f"  text     : {text[:80]}")
@@ -51,7 +51,7 @@ async def main() -> None:
                 "chat_id": str(chat_id),
                 "text": (
                     "StudentLife OS is now LIVE!\n\n"
-                    "Your Telegram bot, Gemini AI and OpenClaw local agent are all connected.\n"
+                    "Your Telegram bot, Gemini AI and StudentLife local agent are all connected.\n"
                     "Start the app and trigger a Morning Briefing to try it out."
                 ),
             })

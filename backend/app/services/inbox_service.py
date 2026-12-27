@@ -1,9 +1,10 @@
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 from sqlalchemy.orm import Session
 
+from app.services.student_time import student_timezone
 from app.models.calendar_event import CalendarEvent
 from app.models.deadline import Deadline
 from app.models.email_message import EmailMessage
@@ -42,7 +43,7 @@ class InboxService:
     @staticmethod
     def get_context_snapshot(db: Session, user_id: int) -> dict[str, Any]:
         """Read-only context snapshot for the Orchestrator. No writes."""
-        from datetime import datetime, timezone
+        from datetime import datetime
         now = datetime.now(timezone.utc)
 
         # Pending tasks
@@ -82,7 +83,7 @@ class InboxService:
         deadline_cutoff = now + timedelta(days=7)
         upcoming_deadlines = [
             t for t in pending_tasks
-            if t.deadline and t.deadline.replace(tzinfo=timezone.utc) <= deadline_cutoff
+            if t.deadline and t.deadline <= deadline_cutoff
         ]
         upcoming_deadlines_data = [
             {"title": t.title, "deadline": t.deadline.isoformat(), "priority": t.priority}
@@ -145,6 +146,7 @@ class InboxService:
         extraction = await self.gemini.extract_tasks_and_deadlines(
             content=content,
             source_type=source_type,
+            now=datetime.now(student_timezone(db, user_id)),
         )
 
         # Save email record to database

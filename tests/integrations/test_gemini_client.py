@@ -1,6 +1,6 @@
 import pytest
 from app.core.config import Settings
-from app.integrations.gemini_client import GeminiClient, GeminiAPIError
+from app.integrations.gemini_client import GeminiClient
 from app.services.schema_validation import validate_structured_output
 from app.schemas.gemini_schemas import TaskAndDeadlineExtractionResult
 

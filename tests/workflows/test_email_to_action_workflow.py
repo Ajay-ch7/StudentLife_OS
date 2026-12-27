@@ -16,7 +16,7 @@ from app.schemas.email_workflow_schemas import (
     ExtractedTaskItem,
     TaskUpdateItem,
 )
-from openclaw.workflows.email_to_action_workflow import EmailToActionWorkflow
+from agents.workflows.email_to_action_workflow import EmailToActionWorkflow
 
 
 @pytest.fixture
@@ -64,6 +64,7 @@ async def test_email_to_action_end_to_end_new_email(email_workflow_test_db):
     mock_telegram.send_message = AsyncMock(return_value=MagicMock(mocked=True))
 
     workflow = EmailToActionWorkflow(telegram_adapter=mock_telegram)
+    workflow.settings = workflow.settings.model_copy(update={"telegram_chat_id": "test-chat"})
 
     # Simulate newly arrived assignment email
     incoming_email = {
@@ -115,6 +116,7 @@ async def test_duplicate_prevention_same_email(email_workflow_test_db):
     mock_telegram.send_message = AsyncMock()
 
     workflow = EmailToActionWorkflow(telegram_adapter=mock_telegram)
+    workflow.settings = workflow.settings.model_copy(update={"telegram_chat_id": "test-chat"})
 
     incoming_email = {
         "id": "gmail-dup-001",
@@ -211,6 +213,7 @@ async def test_smart_task_update_instead_of_duplicate(email_workflow_test_db):
     mock_telegram.send_message = AsyncMock()
 
     workflow = EmailToActionWorkflow(agent=mock_agent, telegram_adapter=mock_telegram)
+    workflow.settings = workflow.settings.model_copy(update={"telegram_chat_id": "test-chat"})
 
     extension_email = {
         "id": "gmail-ext-202",
@@ -294,6 +297,7 @@ async def test_conflict_detection_with_calendar(email_workflow_test_db):
     mock_telegram.send_message = AsyncMock()
 
     workflow = EmailToActionWorkflow(agent=mock_agent, telegram_adapter=mock_telegram)
+    workflow.settings = workflow.settings.model_copy(update={"telegram_chat_id": "test-chat"})
 
     email_data = {
         "id": "gmail-conflict-01",
@@ -342,6 +346,7 @@ async def test_non_actionable_low_priority_email_does_not_spam_telegram(email_wo
     mock_telegram.send_message = AsyncMock()
 
     workflow = EmailToActionWorkflow(agent=mock_agent, telegram_adapter=mock_telegram)
+    workflow.settings = workflow.settings.model_copy(update={"telegram_chat_id": "test-chat"})
 
     receipt_email = {
         "id": "gmail-receipt-999",

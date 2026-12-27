@@ -47,7 +47,7 @@ export default function InboxModal({ isOpen, onClose, onTasksUpdated }: Props) {
         </div>
 
         <p className="muted">
-          Paste an email, assignment announcement, or syllabus excerpt. The local AI agent will safely extract actionable tasks, verify deadlines, and detect calendar conflicts.
+          Paste an email, assignment announcement, or syllabus excerpt. Student Life OS finds the tasks and deadlines in it and checks them against your calendar.
         </p>
 
         <div className="form-group" style={{ marginTop: '1rem' }}>

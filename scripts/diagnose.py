@@ -8,6 +8,8 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 # Parse .env
 env_path = Path(__file__).parents[1] / ".env"
 env_vars = {}
+if not env_path.exists():
+    raise SystemExit("No .env file found. Copy .env.example to .env first.")
 for line in env_path.read_text(encoding="utf-8", errors="replace").splitlines():
     line = line.strip()
     if line and not line.startswith("#") and "=" in line:
@@ -15,7 +17,7 @@ for line in env_path.read_text(encoding="utf-8", errors="replace").splitlines():
         env_vars[k.strip()] = v.strip()
 
 GEMINI_KEY   = env_vars.get("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = env_vars.get("GEMINI_MODEL", "gemini-1.5-flash").strip()
+GEMINI_MODEL = env_vars.get("GEMINI_MODEL", "gemini-flash-lite-latest").strip()
 TG_TOKEN     = env_vars.get("TELEGRAM_BOT_TOKEN", "").strip()
 TG_CHAT_ID   = env_vars.get("TELEGRAM_CHAT_ID", "").strip()
 TG_MOCK      = env_vars.get("TELEGRAM_MOCK_MODE", "true").lower() == "true"
@@ -93,9 +95,9 @@ async def check_telegram() -> tuple[bool, str | None]:
                     print(f"  [OK] Chat found  -> ID: {cid} | Name: {cname} | Type: {chat.get('type')}")
                     if str(cid) != TG_CHAT_ID:
                         print(f"  [!]  .env has TELEGRAM_CHAT_ID={TG_CHAT_ID!r} but real ID is {cid}")
-                        print(f"       Will auto-update .env with the correct numeric ID")
+                        print("       Will auto-update .env with the correct numeric ID")
                     else:
-                        print(f"  [OK] TELEGRAM_CHAT_ID in .env matches")
+                        print("  [OK] TELEGRAM_CHAT_ID in .env matches")
         else:
             print("  [!]  No messages found in updates. Make sure you sent /start to the bot.")
     except Exception as e:
@@ -121,8 +123,8 @@ async def check_telegram() -> tuple[bool, str | None]:
     return True, found_chat_id
 
 
-async def check_openclaw(gemini_ok: bool) -> None:
-    banner("3. OpenClaw Local Agent")
+async def check_agents(gemini_ok: bool) -> None:
+    banner("3. Agents")
     print("  Type   : Local runtime (no external gateway)")
     print("  Engine : Gemini API (shares your GEMINI_API_KEY)")
     print(f"  Status : {'[OK] Ready' if gemini_ok else '[WARN] Needs working Gemini key'}")
@@ -146,7 +148,7 @@ async def main() -> None:
     print("\n[*] StudentLife OS -- Connection Diagnostics")
     gemini_ok            = await check_gemini()
     tg_ok, real_chat_id  = await check_telegram()
-    await check_openclaw(gemini_ok)
+    await check_agents(gemini_ok)
 
     # Auto-fix chat_id in .env if we found the real one
     if real_chat_id and real_chat_id != TG_CHAT_ID:
@@ -156,7 +158,7 @@ async def main() -> None:
     banner("Summary")
     print(f"  Gemini API  : {'[OK] Connected' if gemini_ok else '[FAIL] Not working'}")
     print(f"  Telegram    : {'[OK] Live' if tg_ok else '[FAIL] Not reachable'}")
-    print(f"  OpenClaw    : [OK] Local agent ready")
+    print("  Agents      : [OK] Local agent ready")
 
 
 if __name__ == "__main__":

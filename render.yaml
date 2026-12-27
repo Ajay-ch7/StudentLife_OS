@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: studentlife-os
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: DEMO_MODE
+        value: "true"
+      # Optional. Without a key the demo uses built-in rules instead of Gemini.
+      - key: GEMINI_API_KEY
+        sync: false
+      # Optional. A bot token from @BotFather lets visitors connect their own Telegram chat.
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false

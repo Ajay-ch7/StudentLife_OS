@@ -17,6 +17,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.services.student_time import format_local
+from app.services.telegram_link import chat_id_for
 from app.integrations.google_calendar_adapter import GoogleCalendarAdapter
 from app.schemas.orchestration_schemas import (
     AgentActionItem,
@@ -328,7 +330,7 @@ class MultiAgentOrchestrator:
                         .first()
                     )
                     if email:
-                        email.is_processed = True
+                        email.processing_status = "processed"
                         db.commit()
                         result["email_id"] = email.id
                 result["note"] = "Email marked as processed"
@@ -336,7 +338,7 @@ class MultiAgentOrchestrator:
             elif action.agent == "management" and action.action in ("reschedule_event", "update_event", "shift_event"):
                 from app.models.calendar_event import CalendarEvent
                 from app.schemas.calendar import CalendarEventUpdate
-                from app.services.scheduling_service import get_event_for_user, update_event
+                from app.services.scheduling_service import update_event
                 event_id = params.get("event_id")
                 event_title = params.get("event_title") or params.get("title") or ""
                 new_start_str = params.get("new_start") or params.get("starts_at") or params.get("new_starts_at")
@@ -370,14 +372,16 @@ class MultiAgentOrchestrator:
                         duration = event.ends_at - event.starts_at
                         new_end = new_start + duration
 
-                    old_start_str = event.starts_at.strftime("%a %b %d, %I:%M %p")
-                    new_start_formatted = new_start.strftime("%a %b %d, %I:%M %p")
+                    old_start_str = format_local(db, user_id, event.starts_at)
+                    new_start_formatted = format_local(db, user_id, new_start)
                     payload_update = CalendarEventUpdate(
                         title=event.title,
                         starts_at=new_start,
                         ends_at=new_end,
                         description=event.description,
                         task_id=event.task_id,
+                        event_type=event.event_type,
+                        location=event.location,
                     )
                     reasons = conflict_reasons(
                         db,
@@ -465,7 +469,7 @@ class MultiAgentOrchestrator:
                         )
                         new_event = create_event(db, user_id, evt_input)
                         result["event_id"] = new_event.id
-                        result["note"] = f"Scheduled '{title}' on {starts_at.strftime('%a %b %d at %I:%M %p')}"
+                        result["note"] = f"Scheduled '{title}' on {format_local(db, user_id, starts_at)}"
                     except ValueError as ve:
                         logger.warning("create_event validation warning: %s. Overriding for approved plan.", ve)
                         new_event = CalendarEvent(
@@ -481,54 +485,7 @@ class MultiAgentOrchestrator:
                         db.commit()
                         db.refresh(new_event)
                         result["event_id"] = new_event.id
-                        result["note"] = f"Scheduled '{title}' on {starts_at.strftime('%a %b %d at %I:%M %p')} (approved override)"
-            elif action.agent == "management" and action.action in ("reschedule_event", "shift_event", "update_event"):
-                from app.models.calendar_event import CalendarEvent
-                from app.schemas.calendar import CalendarEventUpdate
-                from app.services.scheduling_service import update_event
-
-                event_id = params.get("event_id")
-                event_title = params.get("event_title")
-                new_start_str = params.get("new_start") or params.get("new_starts_at") or params.get("starts_at")
-                new_end_str = params.get("new_end") or params.get("new_ends_at") or params.get("ends_at")
-
-                target_ev = None
-                if event_id:
-                    try:
-                        target_ev = db.query(CalendarEvent).filter(
-                            CalendarEvent.id == int(event_id),
-                            CalendarEvent.user_id == user_id,
-                        ).first()
-                    except Exception:
-                        pass
-                if not target_ev and event_title:
-                    target_ev = db.query(CalendarEvent).filter(
-                        CalendarEvent.user_id == user_id,
-                        CalendarEvent.title.ilike(f"%{event_title}%"),
-                    ).first()
-
-                if target_ev and new_start_str:
-                    new_start = safe_parse_datetime(new_start_str)
-                    if new_end_str:
-                        new_end = safe_parse_datetime(new_end_str)
-                    else:
-                        duration = target_ev.ends_at - target_ev.starts_at
-                        new_end = new_start + duration
-
-                    payload_update = CalendarEventUpdate(
-                        title=target_ev.title,
-                        starts_at=new_start,
-                        ends_at=new_end,
-                        description=target_ev.description,
-                        task_id=target_ev.task_id,
-                    )
-                    update_event(db, target_ev, payload_update)
-                    result["event_id"] = target_ev.id
-                    result["note"] = f"Shifted '{target_ev.title}' to {new_start.strftime('%a %b %d at %I:%M %p')}"
-                elif not target_ev:
-                    result["status"] = "error"
-                    result["error"] = f"Event to reschedule not found (id={event_id}, title={event_title})"
-
+                        result["note"] = f"Scheduled '{title}' on {format_local(db, user_id, starts_at)} (approved override)"
             elif action.agent == "management" and action.action in ("create_task", "add_task"):
                 from app.models.task import Task
                 title = params.get("title", "Orchestrated Task")
@@ -681,7 +638,6 @@ class MultiAgentOrchestrator:
                 from app.models.task import Task
                 from app.models.opportunity import Opportunity
                 from app.models.application import Application
-                from app.models.job_dsa_plan import JobDSAPlanProblem
                 from app.services.dsa_role_requirements import compute_role_readiness
 
                 company = params.get("company") or params.get("company_name")
@@ -1049,7 +1005,7 @@ class MultiAgentOrchestrator:
                     )
                     if not already_rescheduled:
                         rec_start_dt = safe_parse_datetime(conf["recommended_new_start"])
-                        rec_formatted = rec_start_dt.strftime("%a %b %d at %I:%M %p") if rec_start_dt else conf["recommended_new_start"]
+                        rec_formatted = format_local(db, user_id, rec_start_dt) if rec_start_dt else conf["recommended_new_start"]
                         reschedule_action = AgentActionItem(
                             agent="management",
                             action="reschedule_event",
@@ -1186,7 +1142,7 @@ class MultiAgentOrchestrator:
                     f"📌 *Planned Actions:*\n" + "\n".join(plan_lines) + "\n\n"
                     f"Reply `/approve {approval_req.id}` to execute all actions, or `/reject {approval_req.id}` to cancel."
                 )
-                await telegram.send_message(plan_text)
+                await telegram.send_message(plan_text, chat_id=chat_id_for(db, user_id))
             except Exception as telegram_exc:
                 logger.warning("Failed to send Telegram approval plan: %s", telegram_exc)
 
@@ -1221,7 +1177,7 @@ class MultiAgentOrchestrator:
                     from app.integrations.telegram_adapter import TelegramAdapter
                     from app.core.config import get_settings
                     telegram = TelegramAdapter(get_settings())
-                    await telegram.send_message(f"🤖 {decision.telegram_summary}")
+                    await telegram.send_message(f"🤖 {decision.telegram_summary}", chat_id=chat_id_for(db, user_id))
                 except Exception as telegram_exc:
                     logger.warning("Failed to send Telegram summary: %s", telegram_exc)
 

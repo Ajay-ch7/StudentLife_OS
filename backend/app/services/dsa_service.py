@@ -9,6 +9,7 @@ from app.models.dsa_progress import DSAProgress
 from app.models.job_dsa_plan import JobDSAPlanProblem
 from app.models.leetcode_state import LeetCodeState
 from app.models.opportunity import Opportunity
+from app.services.dsa_problem_catalog import plan_for_role
 
 class DSAService:
     @staticmethod
@@ -96,21 +97,22 @@ class DSAService:
         ]
 
         # Job application readiness from dsa_progress
-        from app.services.dsa_role_requirements import match_role_tab, compute_role_readiness
+        from app.services.dsa_role_requirements import compute_role_readiness
+        applied_roles = (
+            db.query(Opportunity.title)
+            .join(Application, Application.opportunity_id == Opportunity.id)
+            .filter(Application.user_id == user_id)
+            .limit(5)
+            .all()
+        )
         readiness_entries = []
-        from app.models.application import Application
-        applications = db.query(Application).filter(Application.user_id == user_id).limit(5).all()
-        for app_obj in applications:
-            opp = app_obj.opportunity if hasattr(app_obj, "opportunity") else None
-            role_title = getattr(opp, "role_title", "") if opp else ""
-            if role_title:
-                role_info = match_role_tab(role_title)
-                readiness = compute_role_readiness(db, user_id, role_info["topics"])
-                readiness_entries.append({
-                    "role": role_title,
-                    "readiness_score": readiness["readiness_score"],
-                    "weak_topics": readiness["developing_topics"],
-                })
+        for (role_title,) in applied_roles:
+            readiness = compute_role_readiness(db, user_id, role_title)
+            readiness_entries.append({
+                "role": role_title,
+                "readiness_score": readiness["readiness_score"],
+                "weak_topics": readiness["developing_topics"],
+            })
 
         return {
             "dsa_summary": {
@@ -149,15 +151,17 @@ class DSAService:
 
     @staticmethod
     def ensure_job_applications_and_plans(db: Session, user_id: int) -> list[Application]:
-        """Return only applications already persisted for this user."""
-        opportunities = db.query(Opportunity).filter(Opportunity.user_id == user_id).all()
-
-        applications = []
-        for opp in opportunities:
-            app = db.query(Application).filter(Application.user_id == user_id, Application.opportunity_id == opp.id).first()
-            if app:
-                applications.append(app)
-
+        """Give every application a DSA practice plan for its role. Returns the user's applications."""
+        applications = db.query(Application).filter(Application.user_id == user_id).all()
+        for app in applications:
+            if db.query(JobDSAPlanProblem).filter(JobDSAPlanProblem.application_id == app.id).first():
+                continue
+            opportunity = db.query(Opportunity).filter(Opportunity.id == app.opportunity_id).first()
+            if opportunity is None:
+                continue
+            for problem in plan_for_role(opportunity.title):
+                db.add(JobDSAPlanProblem(application_id=app.id, company=opportunity.company, **problem))
+        db.commit()
         return applications
 
     @staticmethod
@@ -170,12 +174,11 @@ class DSAService:
         Get all job applications with DSA preparation metrics calculated dynamically
         against the user's actual solved LeetCode problems.
         """
-        # Get solved problems for user (by title slug and normalized title)
+        # Get solved problems for user by normalized title
         solved_problems = db.query(DSAProblem).filter(DSAProblem.user_id == user_id).all()
-        solved_slugs = {p.leetcode_submission_id: p for p in solved_problems if p.leetcode_submission_id}
         solved_title_map = {DSAService._normalize_title(p.title): p for p in solved_problems}
 
-        applications = db.query(Application).filter(Application.user_id == user_id).all()
+        applications = DSAService.ensure_job_applications_and_plans(db, user_id)
         results = []
 
         for app in applications:
@@ -188,11 +191,9 @@ class DSAService:
 
             solved_count = 0
             for item in planned_problems:
-                item_slug = item.title_slug.strip().lower()
                 norm_title = DSAService._normalize_title(item.title)
 
-                # Check if solved either by slug or title match
-                is_solved = (item_slug in solved_slugs) or (norm_title in solved_title_map)
+                is_solved = norm_title in solved_title_map
                 if is_solved:
                     solved_count += 1
 

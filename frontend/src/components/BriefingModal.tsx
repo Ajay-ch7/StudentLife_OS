@@ -21,9 +21,11 @@ export default function BriefingModal({ isOpen, onClose }: Props) {
       setBriefingData(response);
       if (sendNotification) {
         setTelegramStatus(
-          response.mocked_delivery
-            ? '✓ Mock Telegram notification delivered'
-            : '✓ Telegram message sent'
+          response.delivery_status !== 'sent'
+            ? 'Not sent. Connect Telegram under Settings first.'
+            : response.mocked_delivery
+              ? 'Telegram is not set up, so sending was simulated.'
+              : '✓ Telegram message sent'
         );
       }
     } catch (err: unknown) {
@@ -52,7 +54,7 @@ export default function BriefingModal({ isOpen, onClose }: Props) {
           <button className="btn-close" onClick={onClose} aria-label="Close modal">×</button>
         </div>
 
-        {loading && <div className="notice">Synthesizing your daily rhythm with Gemini AI...</div>}
+        {loading && <div className="notice">Preparing your briefing...</div>}
         {error && <div className="notice error">{error}</div>}
 
         {briefingData && !loading && (
@@ -115,7 +117,7 @@ export default function BriefingModal({ isOpen, onClose }: Props) {
               checked={sendTelegram}
               onChange={(e) => setSendTelegram(e.target.checked)}
             />
-            Dispatch notification via Telegram
+            Also send to Telegram
           </label>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button

@@ -8,7 +8,6 @@ from app.models.student_profile import User
 from app.models.calendar_event import CalendarEvent
 from app.models.telegram_alert_delivery import TelegramAlertDelivery
 from app.models.task import Task
-from app.models.approval_request import ApprovalRequest
 from app.services.telegram_bot_listener import TelegramBotListener, is_briefing_request
 from app.integrations.google_calendar_adapter import GoogleCalendarAdapter
 from app.integrations.gmail_adapter import GmailAdapter
@@ -105,7 +104,7 @@ def test_google_adapters_graceful_fallback(monkeypatch):
 
     gmail = GmailAdapter()
     assert gmail.is_connected() is False
-    assert len(gmail.list_recent_messages()) >= 1
+    assert gmail.list_recent_messages() == []
     draft_res = gmail.create_draft("prof@edu.com", "Test", "Hello")
     assert draft_res["status"] == "success"
     assert draft_res["mocked"] is True

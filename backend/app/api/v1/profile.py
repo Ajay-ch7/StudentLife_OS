@@ -2,7 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.v1.dependencies import get_current_user
+from app.core.config import get_settings
 from app.db.database import get_db
+from app.db.seed import reset_demo_user
 from app.models.student_profile import User
 from app.schemas.common import ProfileEnvelope, ProfileInput
 from app.services.profile_service import save_profile
@@ -14,6 +16,14 @@ router = APIRouter(prefix="/profile", tags=["profile"])
 def get_profile(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> ProfileEnvelope:
     db.refresh(user)
     return ProfileEnvelope(user=user, profile=user.profile)
+
+
+@router.post("/reset-demo", status_code=status.HTTP_204_NO_CONTENT)
+def reset_demo(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> None:
+    """Start the visitor's demo workspace over. Never touches a real workspace."""
+    if not get_settings().demo_mode:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+    reset_demo_user(db, user)
 
 
 @router.get("/{profile_id}", response_model=ProfileEnvelope)

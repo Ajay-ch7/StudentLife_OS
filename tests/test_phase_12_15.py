@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import create_engine
@@ -9,7 +9,7 @@ from app.models.student_profile import User
 from app.models.study_session import StudySession
 from app.services.dsa_service import DSAService
 from app.services.study_plan_service import StudyPlanService
-from openclaw.workflows.end_of_day_review import EndOfDayReviewWorkflow
+from agents.workflows.end_of_day_review import EndOfDayReviewWorkflow
 
 
 @pytest.fixture

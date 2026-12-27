@@ -1,8 +1,8 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000/api/v1';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 
 export type ProfileResponse = {
   user: { id: number; email: string; full_name: string };
-  profile: { id: number; timezone?: string; college?: string; degree?: string; year?: number; cgpa?: number; target_roles?: string; target_companies?: string; skills?: string; preferred_locations?: string; available_study_hours?: number; preferred_study_times?: string; notification_preferences?: string } | null;
+  profile: { id: number; timezone?: string; college?: string; degree?: string; year?: number; cgpa?: number; target_roles?: string; target_companies?: string; skills?: string; preferred_locations?: string; available_study_hours?: number; preferred_study_times?: string; notification_preferences?: string; leetcode_username?: string } | null;
 };
 export type ProfileInput = Omit<NonNullable<ProfileResponse['profile']>, 'id'> & { full_name?: string };
 
@@ -71,9 +71,36 @@ export type JobDSAPlanDetails = {
   remaining_problems: JobDSAProblemItem[];
 };
 
+// In the public demo this random id selects the visitor's own sandbox. Other modes ignore it.
+function demoSession(): string {
+  const key = 'studentlife-demo-session';
+  // On your own computer, ?workspace=<id> opens the workspace that OpenClaw is using.
+  const chosen = new URLSearchParams(window.location.search).get('workspace');
+  if (chosen && ['localhost', '127.0.0.1'].includes(window.location.hostname)) localStorage.setItem(key, chosen);
+  let id = localStorage.getItem(key);
+  if (!id) {
+    id = crypto.randomUUID();
+    localStorage.setItem(key, id);
+  }
+  return id;
+}
+
+async function errorMessage(response: Response): Promise<string> {
+  const fallback = `Request failed (${response.status})`;
+  try {
+    const { detail } = await response.json();
+    if (typeof detail === 'string') return detail;
+    if (Array.isArray(detail)) return detail.map((item) => `${item.loc?.at(-1) ?? 'Input'}: ${item.msg}`).join('; ');
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${path}`, { headers: { 'Content-Type': 'application/json' }, ...options });
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
+  const response = await fetch(`${API_BASE_URL}${path}`, { headers: { 'Content-Type': 'application/json', 'X-Demo-Session': demoSession() }, ...options });
+  if (!response.ok) throw new Error(await errorMessage(response));
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -138,11 +165,22 @@ export type JobActivityItem = {
   id: number;
   activity_type: string;
   message: string;
-  metadata: Record<string, any>;
+  metadata: Record<string, unknown>;
   created_at: string | null;
 };
 
+export type AppConfig = { demo_mode: boolean; ai_enabled: boolean; ai_unavailable: boolean };
+export type TelegramStatus = { available: boolean; connected: boolean };
+export type OrchestrationResult = { status: string; approval_id: number | null; fallback_reason: string | null };
+export type RoleReadiness = { matched_role: string; readiness_score: number; topic_breakdown?: Array<{ topic: string; confidence: number; status: string }> };
+
 export const api = {
+  getConfig: () => request<AppConfig>('/config'),
+  resetDemo: () => request<void>('/profile/reset-demo', { method: 'POST' }),
+  getTelegramStatus: () => request<TelegramStatus>('/telegram/status'),
+  createTelegramLink: () => request<{ url: string }>('/telegram/link', { method: 'POST' }),
+  disconnectTelegram: () => request<void>('/telegram/link', { method: 'DELETE' }),
+  planAroundEvent: (event: CalendarEventInput) => request<OrchestrationResult>('/orchestrate', { method: 'POST', body: JSON.stringify({ event_type: 'calendar_conflict', payload: event }) }),
   getProfile: () => request<ProfileResponse>('/profile'),
   saveProfile: (profile: ProfileInput, id?: number) => request<ProfileResponse>(id ? `/profile/${id}` : '/profile', { method: id ? 'PUT' : 'POST', body: JSON.stringify(profile) }),
   getTasks: () => request<Task[]>('/tasks'),
@@ -163,11 +201,11 @@ export const api = {
   getOpportunities: () => request<Opportunity[]>('/opportunities'),
   getDsa: () => request<DSAProgress>('/dsa'),
   getDsaRecommendations: () => request<{ topics: string[]; recommendation: string }>('/dsa/recommendations'),
-  syncLeetCode: () => request<{ status: string; username: string; total_solved: number; newly_solved_count: number }>('/dsa/leetcode/sync', { method: 'POST' }),
+  syncLeetCode: () => request<{ status: string; reason?: string; username?: string; newly_solved_count?: number }>('/dsa/leetcode/sync', { method: 'POST' }),
   getDsaJobApplications: () => request<JobApplicationDSASummary[]>('/dsa/job-applications'),
   getDsaJobPlan: (applicationId: number) => request<JobDSAPlanDetails>(`/dsa/job-applications/${applicationId}/plan`),
-  getDSARoles: () => request<{ roles: Record<string, any> }>('/dsa/roles'),
-  getDSAReadiness: (roleName: string) => request<any>(`/dsa/readiness/${encodeURIComponent(roleName)}`),
+  getDSARoles: () => request<{ roles: Record<string, unknown> }>('/dsa/roles'),
+  getDSAReadiness: (roleName: string) => request<RoleReadiness>(`/dsa/readiness/${encodeURIComponent(roleName)}`),
   // Job Agent & SOP Pipeline API
   getJobPipeline: () => request<ActiveJobPipelineItem[]>('/jobs/pipeline'),
   getJobPipelineItem: (id: number) => request<ActiveJobPipelineItem>(`/jobs/pipeline/${id}`),
@@ -180,6 +218,6 @@ export const api = {
   getJobActivity: () => request<JobActivityItem[]>('/jobs/activity'),
   processInbox: (content: string, source_type = 'email') => request<InboxProcessResponse>('/inbox/process', { method: 'POST', body: JSON.stringify({ content, source_type }) }),
   previewInbox: (content: string, source_type = 'email') => request<InboxProcessResponse>('/inbox/preview', { method: 'POST', body: JSON.stringify({ content, source_type }) }),
-  generateBriefing: (send_notification = false, chat_id?: string) => request<MorningBriefingResponse>('/workflows/morning-briefing', { method: 'POST', body: JSON.stringify({ send_notification, chat_id }) }),
+  generateBriefing: (send_notification = false) => request<MorningBriefingResponse>('/workflows/morning-briefing', { method: 'POST', body: JSON.stringify({ send_notification }) }),
   getNotifications: () => request<Array<{ id: number; type: string; message: string; metadata: string | null; created_at: string }>>('/notifications'),
 };
